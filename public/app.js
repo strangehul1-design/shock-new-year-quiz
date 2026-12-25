@@ -48,20 +48,22 @@ async function post(action) {
   }
 }
 
-function sortedTeams() {
-  return [...state.teams].sort((a, b) => b.balance - a.balance);
+function leaderIds() {
+  const best = Math.max(...state.teams.map((team) => team.balance));
+  return state.teams.filter((team) => team.balance === best).map((team) => team.id);
 }
 
 function scoreboard(compact = false) {
-  const teams = sortedTeams();
+  const leaders = leaderIds();
   return `<div class="scoreboard ${compact ? "scoreboard-compact" : ""}">
-    ${teams.map((team, index) => `<article class="team-card" style="--team:${team.color}">
+    ${state.teams.map((team, index) => `<article class="team-card ${leaders.includes(team.id) ? "team-leader" : ""}" style="--team:${team.color}">
       <div class="team-rank">${String(index + 1).padStart(2, "0")}</div>
       <div class="team-identity">
         <span class="team-dot"></span>
         <span class="team-name">${escapeHtml(team.name)}</span>
         <span class="team-size">${team.players ? `${team.players} игроков` : "состав не задан"}</span>
       </div>
+      ${leaders.includes(team.id) ? '<span class="leader-chip">ЛИДЕР</span>' : ""}
       <strong class="team-balance">${money(team.balance)}</strong>
       ${compact ? "" : `<div class="balance-meter"><i style="width:${Math.max(3, Math.min(100, team.balance / 12000))}%"></i></div>`}
     </article>`).join("")}
@@ -94,7 +96,7 @@ function taskMarkup(task, host = false) {
     : "";
   return `<div class="task-heading">
     <span class="eyebrow">${escapeHtml(task.kicker)}</span>
-    <span class="task-number">0${task.number} <i>/ 04</i></span>
+    <span class="task-number">0${task.number} <i>/ 0${state.tasks.length}</i></span>
   </div>
   ${image}
   <h2>${escapeHtml(task.title)}</h2>
@@ -115,8 +117,7 @@ function header() {
 
 function renderScreen() {
   const task = activeTask();
-  const leaders = sortedTeams().slice(0, 3);
-  const shop = state.shopOpen ? `<section class="shop-banner">
+  const shop = state.shopOpen && state.shopItems.length ? `<section class="shop-banner">
     <div><span class="eyebrow">МАГАЗИН ПОДСКАЗОК</span><h2>Покупайте преимущество за КР</h2></div>
     <div class="shop-items">${state.shopItems.map((item) => `<div class="shop-item">
       <span>${escapeHtml(item.name)}</span><b>${money(item.price)}</b>
@@ -141,11 +142,11 @@ function renderScreen() {
           ${shop}
         </div>
         <aside class="leader-panel">
-          <div class="section-title"><span class="eyebrow">ТАБЛИЦА ЛИДЕРОВ</span><span>КР</span></div>
+          <div class="section-title"><span class="eyebrow">БАЛАНСЫ КОМАНД</span><span>КР</span></div>
           ${scoreboard(true)}
           <div class="progress-block">
-            <div class="progress-label"><span>ПРОГРЕСС ИГРЫ</span><b>${task.number} / 4</b></div>
-            <div class="progress-track"><i style="width:${task.number * 25}%"></i></div>
+            <div class="progress-label"><span>ПРОГРЕСС ИГРЫ</span><b>${task.number} / ${state.tasks.length}</b></div>
+            <div class="progress-track"><i style="width:${(task.number / state.tasks.length) * 100}%"></i></div>
           </div>
           <div class="screen-footer"><span>ПУЛЬТ ВЕДУЩЕГО</span><b>${escapeHtml(`${location.origin}${location.pathname}?view=host`)}</b></div>
         </aside>
@@ -153,12 +154,12 @@ function renderScreen() {
     </main>`;
 }
 
-function hostTeamControls() {
+function hostTeamControls(task) {
   const selected = state.teams.find((team) => team.id === selectedTeam) || state.teams[0];
   return `<section class="control-card">
     <div class="section-title"><div><span class="eyebrow">КОМАНДНЫЕ БАЛАНСЫ</span><h2>Счёт и начисления</h2></div>
       <span class="pill">${state.playerCount} игроков</span></div>
-    <div class="team-control-list">${sortedTeams().map((team) => `<div class="team-control" style="--team:${team.color}">
+    <div class="team-control-list">${state.teams.map((team) => `<div class="team-control" style="--team:${team.color}">
       <button class="select-team ${team.id === selectedTeam ? "selected" : ""}" data-action="select-team" data-team="${team.id}">
         <span class="team-dot"></span><span>${escapeHtml(team.name)}</span><b>${money(team.balance)}</b>
       </button>
@@ -171,10 +172,10 @@ function hostTeamControls() {
     <div class="amount-row"><input id="custom-amount" type="number" min="1" step="5000" value="${customAmount}">
       <button class="button button-outline" data-action="custom-balance" data-sign="1">Начислить</button>
       <button class="button button-quiet" data-action="custom-balance" data-sign="-1">Списать</button></div>
-    <div class="quick-actions award-actions">
+    ${task.id === "code" ? `<div class="quick-actions award-actions">
       <span class="field-label">Награды испытания №2</span>
       ${[100000, 75000, 50000, -50000].map((amount, index) => `<button data-action="award" data-team="${selected.id}" data-amount="${amount}">${index === 3 ? "−" : "+"}${money(Math.abs(amount))} · ${index === 3 ? "4-е" : `${index + 1}-е`}</button>`).join("")}
-    </div>
+    </div>` : ""}
   </section>`;
 }
 
@@ -203,10 +204,17 @@ function hostTaskControl(task) {
     </div>`;
   } else if (task.id === "auction") {
     extra = `<div class="auction-note"><span class="field-label">Лоты от ведущих</span><b>Крем · печенье · «сиксевен»</b><small>Сумму ставки или покупки ведущий фиксирует через корректировку баланса.</small></div>`;
+  } else if (task.id === "envelope") {
+    extra = `<div class="special-award"><span class="field-label">Награда за открытый конверт (ставку спишите корректировкой баланса)</span>
+      <div class="quick-actions">${[[50000, "Лёгкий"], [150000, "Средний"], [250000, "Сложный"]].map(([amount, label]) => `<button data-action="award" data-team="${selectedTeam}" data-amount="${amount}">+${money(amount)} · ${label}</button>`).join("")}</div></div>`;
+  } else if (task.id === "bag") {
+    extra = `<div class="special-award"><span class="field-label">Входной билет испытания №7</span>
+      <button class="button button-quiet" data-action="balance" data-team="${selectedTeam}" data-amount="-50000">Списать −50 000 КР с команды ${escapeHtml((state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name)}</button>
+    </div>`;
   }
   return `<section class="control-card">
     <div class="section-title"><div><span class="eyebrow">ТЕКУЩЕЕ ИСПЫТАНИЕ</span><h2>Управление заданием</h2></div>
-      <span class="pill">0${task.number} / 04</span></div>
+      <span class="pill">0${task.number} / 0${state.tasks.length}</span></div>
     <div class="task-select">${state.tasks.map((item) => `<button class="task-option ${item.id === task.id ? "task-option-active" : ""}" data-action="select-task" data-task="${item.id}">
       <span>0${item.number}</span><b>${escapeHtml(item.title)}</b>
     </button>`).join("")}</div>
@@ -220,7 +228,7 @@ function renderHost() {
   const task = activeTask();
   app.innerHTML = `${header()}
     <main class="host-layout">
-      <section class="host-welcome"><div><span class="eyebrow">ПУЛЬТ ВЕДУЩЕГО · 4 ИСПЫТАНИЯ</span><h1>Всё под<br><em>контролем.</em></h1></div>
+      <section class="host-welcome"><div><span class="eyebrow">ПУЛЬТ ВЕДУЩЕГО · 7 ИСПЫТАНИЙ</span><h1>Всё под<br><em>контролем.</em></h1></div>
         <div class="host-counter"><span class="eyebrow">ОСТАЛОСЬ ВЕЧЕРА</span><strong id="host-timer">${timeText(timerRemaining())}</strong>
           <div class="timer-actions">
             <button class="button button-gold" data-action="timer-toggle">${state.timer.running ? "Пауза" : "Старт таймера"}</button>
@@ -230,7 +238,7 @@ function renderHost() {
       </section>
       <div class="host-grid">
         <div class="host-main">${hostTaskControl(task)}</div>
-        <aside class="host-side">${hostTeamControls()}${hostStore()}</aside>
+        <aside class="host-side">${hostTeamControls(task)}${hostStore()}</aside>
       </div>
       <footer class="host-footer">Изменения синхронизируются с экраном проектора автоматически · ${escapeHtml(location.host)}</footer>
     </main>`;

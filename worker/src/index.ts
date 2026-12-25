@@ -132,10 +132,53 @@ const TASKS: Task[] = [
 		],
 		hostNotes: "В черновике как идеи лотов ведущих указаны крем, печенье и «сиксевен». Цены пока не заданы.",
 	},
+	{
+		id: "music",
+		number: 5,
+		kicker: "Испытание №5 · музыка и кино",
+		title: "Музыкальная биржа",
+		description: "Ведущий включает короткие фрагменты песен. Команды называют исполнителя и название трека, отвечают на вопросы о новогодних фильмах и могут поставить часть капитала на ответ.",
+		rules: [
+			"Поле 5×5: в клетках — музыка, новогодние фильмы и денежные бонусы.",
+			"Можно поставить часть капитала на ответ: верный ответ увеличивает ставку в 1,5 раза.",
+			"Неверный ответ — поставленная сумма сгорает.",
+		],
+		hostNotes: "Ставки и выигрыши вносятся вручную через корректировку баланса команды.",
+	},
+	{
+		id: "envelope",
+		number: 6,
+		kicker: "Испытание №6 · закрытые конверты",
+		title: "Тайное предложение",
+		description: "Каждая команда получает закрытый конверт с одним из трёх уровней сложности и сама выбирает, какой открыть, не зная точного задания.",
+		rules: [
+			"Лёгкий конверт — награда 50 000 КР, ставка для открытия 0.",
+			"Средний конверт — награда 150 000 КР, ставка 45 000 КР.",
+			"Сложный конверт — награда 250 000 КР, ставка 75 000 КР.",
+			"Последний шанс использовать купленные бонусы.",
+		],
+		hostNotes: "Ставка списывается при открытии конверта. Пример лёгкого задания — «Новогодний счёт»: посчитать букву «о» в предложении (2 минуты, ответ 7). Пример сложного: расшифровать числа в буквы по алфавиту и прочитать слово задом наперёд.",
+	},
+	{
+		id: "bag",
+		number: 7,
+		kicker: "Испытание №7 · риск-аукцион",
+		title: "Кот в мешке",
+		description: "Финальный аукцион с риском, рулеткой и входным билетом. Участие по желанию: вход 50 000 КР, с собой можно взять до 200 000 КР.",
+		rules: [
+			"Раунд 1 — рулетка: 30% удвоить ставку, 50% — ставка сгорает, 20% — персональный подарок.",
+			"Раунд 2 — листочки: ставки на игроков, победитель забирает ставку проигравшего.",
+			"Раунд 3 — аукцион вслепую: наибольшая ставка получает гарантированный приз, остальные ставки сгорают.",
+		],
+		hostNotes: "Входной билет 50 000 КР списывается с команды перед стартом. Приз третьего раунда — например, пицца.",
+	},
 ];
 
 const STORE_BY_TASK: Record<string, ShopItem[]> = {
-	boxes: [],
+	boxes: [
+		{ id: "swap-1", name: "Обмен коробки", description: "Первый обмен за раунд", price: 75000 },
+		{ id: "swap-2", name: "Второй обмен", description: "Не более двух обменов за раунд", price: 95000 },
+	],
 	code: [
 		{ id: "small-hint", name: "Маленькая подсказка", description: "Небольшой намёк к загадкам", price: 30000 },
 		{ id: "big-hint", name: "Большая подсказка", description: "Сильный намёк от ведущего", price: 67000 },
@@ -147,7 +190,24 @@ const STORE_BY_TASK: Record<string, ShopItem[]> = {
 		{ id: "back-step", name: "Шаг назад сопернику", description: "Сдвинуть фишку соперника", price: 65000 },
 		{ id: "reset-joker", name: "Джокер", description: "Случайная команда возвращается на старт", price: 250000 },
 	],
-	auction: [],
+	auction: [
+		{ id: "golden-ticket", name: "Золотой билет", description: "Гарантированный персональный подарок одному участнику", price: 190000 },
+		{ id: "insurance", name: "Страховка", description: "Отменяет одну потерю баланса", price: 70000 },
+		{ id: "music-slot", name: "Музло", description: "Своя песня на время перерыва", price: 50000 },
+	],
+	music: [
+		{ id: "music-slot", name: "Музло", description: "Своя песня на время перерыва", price: 50000 },
+		{ id: "spy-next", name: "Шпионаж", description: "Часть информации о следующем задании", price: 95000 },
+		{ id: "sabotage", name: "Саботаж", description: "Соперник зарабатывает вдвое меньше, 1 раунд", price: 130000 },
+	],
+	envelope: [
+		{ id: "insurance", name: "Страховка", description: "Отменяет одну потерю баланса", price: 70000 },
+		{ id: "spy-next", name: "Шпионаж", description: "Часть информации о следующем задании", price: 95000 },
+		{ id: "lure", name: "Переманивание", description: "Соперник теряет только что купленную покупку", price: 150000 },
+	],
+	bag: [
+		{ id: "insurance", name: "Страховка", description: "Отменяет одну потерю баланса", price: 70000 },
+	],
 };
 
 function createInitialState(): GameState {
@@ -157,7 +217,7 @@ function createInitialState(): GameState {
 		tasks: TASKS,
 		activeTask: "boxes",
 		timer: { remaining: 7200, running: false, startedAt: null },
-		shopOpen: false,
+		shopOpen: true,
 		shopItems: STORE_BY_TASK.boxes,
 		openedBoxes: [],
 		boxOutcomes: {},
@@ -230,7 +290,10 @@ export class GameRoom extends DurableObject<Env> {
 			"SELECT payload FROM game_state WHERE id = 1",
 		).toArray();
 		if (!rows[0]) throw new Error("Состояние игры не найдено");
-		return JSON.parse(rows[0].payload) as GameState;
+		const state = JSON.parse(rows[0].payload) as GameState;
+		state.tasks = TASKS;
+		state.shopItems = STORE_BY_TASK[state.activeTask] ?? [];
+		return state;
 	}
 
 	private writeState(state: GameState): void {
@@ -299,7 +362,7 @@ export class GameRoom extends DurableObject<Env> {
 				if (!TASKS.some((task) => task.id === action.taskId)) throw new Error("Испытание не найдено");
 				state.activeTask = action.taskId;
 				state.shopItems = STORE_BY_TASK[action.taskId];
-				state.shopOpen = false;
+				state.shopOpen = true;
 				break;
 			case "toggle-shop":
 				state.shopOpen = !state.shopOpen;
