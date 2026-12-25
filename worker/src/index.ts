@@ -274,12 +274,12 @@ export class GameRoom extends DurableObject<Env> {
 		return result;
 	}
 
-	getState(view: View): GameState {
+	async getState(view: View): Promise<GameState> {
 		const state = this.readState();
 		return this.presentState(state, view);
 	}
 
-	applyAction(action: Action): GameState {
+	async applyAction(action: Action): Promise<GameState> {
 		const state = this.readState();
 		switch (action.type) {
 			case "timer-toggle":
@@ -375,7 +375,7 @@ export class GameRoom extends DurableObject<Env> {
 		server.serializeAttachment({ view, authenticated: view === "screen" });
 		this.ctx.acceptWebSocket(server);
 		if (view === "screen") {
-			server.send(JSON.stringify({ type: "state", state: this.getState("screen") }));
+			server.send(JSON.stringify({ type: "state", state: await this.getState("screen") }));
 		} else {
 			server.send(JSON.stringify({ type: "auth_required" }));
 		}
@@ -404,7 +404,7 @@ export class GameRoom extends DurableObject<Env> {
 				return;
 			}
 			socket.serializeAttachment({ view: "host", authenticated: true });
-			socket.send(JSON.stringify({ type: "state", state: this.getState("host") }));
+			socket.send(JSON.stringify({ type: "state", state: await this.getState("host") }));
 		} catch {
 			socket.send(JSON.stringify({ type: "auth_error" }));
 			socket.close(1008, "Unauthorized");
@@ -495,7 +495,7 @@ export default {
 			if (view === "host" && !await isAuthorized(request, env.HOST_PASSWORD)) {
 				return jsonResponse({ error: "Неверный код ведущего" }, 401, headers);
 			}
-			return jsonResponse(room.getState(view), 200, headers);
+			return jsonResponse(await room.getState(view), 200, headers);
 		}
 		if (url.pathname === "/api/action" && request.method === "POST") {
 			if (!await isAuthorized(request, env.HOST_PASSWORD)) {
@@ -506,7 +506,7 @@ export default {
 			try {
 				const action: unknown = await request.json();
 				if (!isAction(action)) return jsonResponse({ error: "Некорректное действие" }, 400, headers);
-				return jsonResponse({ state: room.applyAction(action) }, 200, headers);
+				return jsonResponse({ state: await room.applyAction(action) }, 200, headers);
 			} catch (error) {
 				console.error(JSON.stringify({
 					message: "game action failed",

@@ -195,3 +195,12 @@ h1 em { color: var(--green); font-style: normal; }
   .amount-row .button { flex: 1; }
   .box-buttons { grid-template-columns: repeat(2, 1fr); }
 }
+
+.auth-layout { display: grid; justify-items: center; min-height: calc(100vh - 74px); align-content: center; padding: 24px; }
+.auth-card { display: grid; justify-items: center; gap: 14px; width: min(380px, 92vw); padding: 38px 32px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); text-align: center; }
+.auth-card h1 { margin: 0; font-size: 26px; letter-spacing: -.03em; }
+.auth-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.auth-card input { width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-soft); color: var(--text); text-align: center; font: 16px var(--mono); letter-spacing: .1em; outline: none; }
+.auth-card input:focus { border-color: rgba(231,184,91,.6); }
+.auth-card .button { width: 100%; padding: 12px 14px; border: 0; border-radius: 10px; font-weight: 700; }
+.auth-error { margin: 0; color: #e38a78; font-size: 12px; }

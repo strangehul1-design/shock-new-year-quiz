@@ -13,7 +13,7 @@ export default defineConfig({
 			issues: { enabled: true },
 		},
 		env: {
-			GAME_ROOM: bindings.durableObject("GameRoom"),
+			GAME_ROOM: bindings.durableObject({ worker: "shock-new-year-quiz-api", exportName: "GameRoom" }),
 			HOST_PASSWORD: bindings.secret(),
 			PRIVATE_DATA: bindings.secret(),
 			ALLOWED_ORIGIN: bindings.text("https://strangehul1-design.github.io"),

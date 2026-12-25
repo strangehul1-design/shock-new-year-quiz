@@ -1,5 +1,12 @@
 const app = document.querySelector("#app");
 const view = new URLSearchParams(location.search).get("view") === "host" ? "host" : "screen";
+const API_BASE = location.hostname.endsWith("github.io")
+  ? "https://shock-new-year-quiz-api.asiyatort.workers.dev"
+  : "";
+const REMOTE = API_BASE.length > 0;
+let hostToken = sessionStorage.getItem("shock-host-token") || "";
+let needsAuth = false;
+let socket = null;
 let state;
 let connected = false;
 let busy = false;
@@ -23,9 +30,11 @@ async function post(action) {
   if (busy) return;
   busy = true;
   try {
-    const response = await fetch("/api/action", {
+    const headers = { "Content-Type": "application/json" };
+    if (hostToken) headers.Authorization = `Bearer ${hostToken}`;
+    const response = await fetch(`${API_BASE}/api/action`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(action),
     });
     const result = await response.json();
@@ -96,11 +105,11 @@ function taskMarkup(task, host = false) {
 
 function header() {
   return `<header class="topbar">
-    <a class="brand" href="/" aria-label="Экран игры">
+    <a class="brand" href="./" aria-label="Экран игры">
       <span class="brand-mark">Ш</span><span>ШОК<span class="brand-sub">НОВОГОДНИЙ КВИЗ</span></span>
     </a>
     <div class="connection"><span class="connection-dot ${connected ? "is-live" : ""}"></span>${connected ? "СИНХРОНИЗИРОВАНО" : "ПОДКЛЮЧЕНИЕ…"}</div>
-    <a class="mode-link" href="${view === "host" ? "/?view=screen" : "/?view=host"}">${view === "host" ? "ЭКРАН ↗" : "ПУЛЬТ ↗"}</a>
+    <a class="mode-link" href="${view === "host" ? "./?view=screen" : "./?view=host"}">${view === "host" ? "ЭКРАН ↗" : "ПУЛЬТ ↗"}</a>
   </header>`;
 }
 
@@ -138,7 +147,7 @@ function renderScreen() {
             <div class="progress-label"><span>ПРОГРЕСС ИГРЫ</span><b>${task.number} / 4</b></div>
             <div class="progress-track"><i style="width:${task.number * 25}%"></i></div>
           </div>
-          <div class="screen-footer"><span>ПУЛЬТ ВЕДУЩЕГО</span><b>${escapeHtml(location.origin + "/?view=host")}</b></div>
+          <div class="screen-footer"><span>ПУЛЬТ ВЕДУЩЕГО</span><b>${escapeHtml(`${location.origin}${location.pathname}?view=host`)}</b></div>
         </aside>
       </section>
     </main>`;
@@ -229,7 +238,38 @@ function renderHost() {
   if (input) input.addEventListener("input", () => { customAmount = Number(input.value) || 0; });
 }
 
+function renderAuth(error = "") {
+  app.innerHTML = `${header()}
+    <main class="auth-layout">
+      <form class="auth-card" id="auth-form">
+        <span class="brand-mark">Ш</span>
+        <h1>Пульт ведущего</h1>
+        <p>Введите код ведущего, чтобы управлять игрой</p>
+        <input type="password" id="auth-input" autocomplete="off" placeholder="Код ведущего" required>
+        ${error ? `<p class="auth-error">${escapeHtml(error)}</p>` : ""}
+        <button class="button button-gold" type="submit">Войти</button>
+      </form>
+    </main>`;
+  document.querySelector("#auth-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hostToken = document.querySelector("#auth-input").value.trim();
+    sessionStorage.setItem("shock-host-token", hostToken);
+    const ok = await loadState();
+    if (ok) {
+      connectEvents();
+    } else {
+      hostToken = "";
+      sessionStorage.removeItem("shock-host-token");
+      renderAuth("Неверный код, попробуйте ещё раз");
+    }
+  });
+}
+
 function render() {
+  if (needsAuth) {
+    renderAuth();
+    return;
+  }
   if (!state) return;
   view === "host" ? renderHost() : renderScreen();
 }
@@ -263,22 +303,70 @@ app.addEventListener("click", async (event) => {
 });
 
 async function loadState() {
-  const response = await fetch(`/api/state?view=${view}`);
+  const headers = {};
+  if (hostToken) headers.Authorization = `Bearer ${hostToken}`;
+  const response = await fetch(`${API_BASE}/api/state?view=${view}`, { headers });
+  if (response.status === 401) {
+    needsAuth = true;
+    render();
+    return false;
+  }
   if (!response.ok) throw new Error("Сервер игры недоступен");
   state = await response.json();
+  needsAuth = false;
   connected = true;
   render();
+  return true;
 }
 
 function connectEvents() {
-  const events = new EventSource(`/api/events?view=${view}`);
-  events.onopen = () => { connected = true; render(); };
-  events.onmessage = (event) => {
-    state = JSON.parse(event.data);
-    connected = true;
-    render();
+  if (socket) {
+    socket.onclose = null;
+    socket.close();
+    socket = null;
+  }
+  if (!REMOTE) {
+    const events = new EventSource(`/api/events?view=${view}`);
+    events.onopen = () => { connected = true; render(); };
+    events.onmessage = (event) => {
+      state = JSON.parse(event.data);
+      connected = true;
+      render();
+    };
+    events.onerror = () => { connected = false; render(); };
+    return;
+  }
+  const url = `${API_BASE.replace(/^http/, "ws")}/api/events?view=${view}`;
+  const ws = new WebSocket(url);
+  socket = ws;
+  ws.onopen = () => { connected = true; render(); };
+  ws.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === "auth_required") {
+      ws.send(JSON.stringify({ type: "auth", token: hostToken }));
+      return;
+    }
+    if (message.type === "auth_error") {
+      needsAuth = true;
+      connected = false;
+      render();
+      return;
+    }
+    if (message.type === "state") {
+      state = message.state;
+      needsAuth = false;
+      connected = true;
+      render();
+    }
   };
-  events.onerror = () => { connected = false; render(); };
+  ws.onclose = () => {
+    if (socket !== ws) return;
+    socket = null;
+    connected = false;
+    render();
+    if (!needsAuth) setTimeout(connectEvents, 3000);
+  };
+  ws.onerror = () => { connected = false; render(); };
 }
 
 setInterval(() => {
@@ -286,7 +374,15 @@ setInterval(() => {
   if (timer && state) timer.textContent = timeText(timerRemaining());
 }, 1000);
 
-loadState().then(connectEvents).catch((error) => {
-  app.innerHTML = `<main class="offline"><span class="brand-mark">Ш</span><h1>Пульт ещё не запущен</h1>
-    <p>${escapeHtml(error.message)}. Запустите сервер командой <code>node server.js</code>.</p></main>`;
-});
+async function boot() {
+  try {
+    const ok = await loadState();
+    if (!ok && !REMOTE) throw new Error("Сервер игры недоступен");
+    connectEvents();
+  } catch (error) {
+    app.innerHTML = `<main class="offline"><span class="brand-mark">Ш</span><h1>Пульт ещё не запущен</h1>
+      <p>${escapeHtml(error.message)}. Запустите сервер командой <code>node server.js</code>.</p></main>`;
+  }
+}
+
+boot();
