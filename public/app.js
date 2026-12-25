@@ -50,7 +50,8 @@ async function post(action) {
 
 function leaderIds() {
   const best = Math.max(...state.teams.map((team) => team.balance));
-  return state.teams.filter((team) => team.balance === best).map((team) => team.id);
+  const top = state.teams.filter((team) => team.balance === best);
+  return top.length === 1 ? [top[0].id] : [];
 }
 
 function scoreboard(compact = false) {
