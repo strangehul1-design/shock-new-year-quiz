@@ -51,7 +51,7 @@ type GameState = {
 };
 
 type Action =
-	| { type: "timer-toggle" | "timer-reset" | "toggle-shop" }
+	| { type: "timer-toggle" | "timer-reset" | "toggle-shop" | "game-reset" }
 	| { type: "select-task"; taskId: string }
 	| { type: "balance" | "award"; teamId: string; amount: number }
 	| { type: "buy"; teamId: string; itemId: string }
@@ -345,6 +345,12 @@ export class GameRoom extends DurableObject<Env> {
 	async applyAction(action: Action): Promise<GameState> {
 		const state = this.readState();
 		switch (action.type) {
+			case "game-reset": {
+				const fresh = createInitialState();
+				this.writeState(fresh);
+				this.broadcast(fresh);
+				return this.presentState(fresh, "host");
+			}
 			case "timer-toggle":
 				if (state.timer.running) {
 					state.timer.remaining = this.remainingTime(state);
@@ -511,6 +517,7 @@ function isAction(value: unknown): value is Action {
 		case "timer-toggle":
 		case "timer-reset":
 		case "toggle-shop":
+		case "game-reset":
 			return true;
 		case "select-task":
 			return "taskId" in value && typeof value.taskId === "string";

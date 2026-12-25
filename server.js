@@ -216,6 +216,9 @@ function applyAction(action) {
   state = JSON.parse(JSON.stringify(state));
   try {
     switch (action.type) {
+      case "game-reset":
+        state = defaultState();
+        break;
       case "timer-toggle":
         if (state.timer.running) {
           state.timer.remaining = remainingTime();

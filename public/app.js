@@ -233,6 +233,7 @@ function renderHost() {
           <div class="timer-actions">
             <button class="button button-gold" data-action="timer-toggle">${state.timer.running ? "Пауза" : "Старт таймера"}</button>
             <button class="button button-outline" data-action="timer-reset">Сброс 2:00</button>
+            <button class="button button-quiet" data-action="game-reset">Сброс игры</button>
           </div>
         </div>
       </section>
@@ -301,6 +302,7 @@ app.addEventListener("click", async (event) => {
     if (amount) await post({ type: "balance", teamId: selectedTeam, amount });
     return;
   }
+  if (action === "game-reset" && !window.confirm("Сбросить всю игру к началу: балансы, таймер, задания и покупки?")) return;
   const payload = { type: action };
   if (button.dataset.team) payload.teamId = button.dataset.team;
   if (button.dataset.amount) payload.amount = Number(button.dataset.amount);
