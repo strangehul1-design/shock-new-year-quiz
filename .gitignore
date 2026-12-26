@@ -2,3 +2,4 @@ node_modules/
 .cloudflare/
 game-state.json
 *.log
+~$*
