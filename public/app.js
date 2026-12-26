@@ -54,23 +54,6 @@ function leaderIds() {
   return top.length === 1 ? [top[0].id] : [];
 }
 
-function scoreboard(compact = false) {
-  const leaders = leaderIds();
-  return `<div class="scoreboard ${compact ? "scoreboard-compact" : ""}">
-    ${state.teams.map((team, index) => `<article class="team-card ${leaders.includes(team.id) ? "team-leader" : ""}" style="--team:${team.color}">
-      <div class="team-rank">${String(index + 1).padStart(2, "0")}</div>
-      <div class="team-identity">
-        <span class="team-dot"></span>
-        <span class="team-name">${escapeHtml(team.name)}</span>
-        <span class="team-size">${team.players ? `${team.players} игроков` : "состав не задан"}</span>
-      </div>
-      ${leaders.includes(team.id) ? '<span class="leader-chip">ЛИДЕР</span>' : ""}
-      <strong class="team-balance">${money(team.balance)}</strong>
-      ${compact ? "" : `<div class="balance-meter"><i style="width:${Math.max(3, Math.min(100, team.balance / 12000))}%"></i></div>`}
-    </article>`).join("")}
-  </div>`;
-}
-
 function timerRemaining() {
   if (!state.timer.running || !state.timer.startedAt) return state.timer.remaining;
   const elapsed = Math.floor((Date.now() - state.timer.startedAt) / 1000);
@@ -118,38 +101,26 @@ function header() {
 
 function renderScreen() {
   const task = activeTask();
-  const shop = state.shopOpen && state.shopItems.length ? `<section class="shop-banner">
-    <div><span class="eyebrow">МАГАЗИН ПОДСКАЗОК</span><h2>Покупайте преимущество за КР</h2></div>
-    <div class="shop-items">${state.shopItems.map((item) => `<div class="shop-item">
-      <span>${escapeHtml(item.name)}</span><b>${money(item.price)}</b>
-    </div>`).join("")}</div>
-  </section>` : "";
+  const leaders = leaderIds();
+  const shop = state.shopOpen && state.shopItems.length
+    ? state.shopItems.map((item) => `<div class="shop-item">
+        <span>${escapeHtml(item.name)}<small>${escapeHtml(item.description)}</small></span>
+        <b>${money(item.price)}</b>
+      </div>`).join("")
+    : `<p class="shop-empty">Для этого испытания магазин пуст</p>`;
   app.innerHTML = `${header()}
     <main class="screen-layout">
-      <section class="screen-hero">
-        <div class="hero-copy"><span class="eyebrow">НОВОГОДНИЙ КВИЗ · 30 ИГРОКОВ</span>
-          <h1>Играем<br><em>на победу.</em></h1>
-          <p>Четыре команды. Один общий банк. Решает каждый ход.</p>
-        </div>
-        <div class="timer-card">
-          <span class="eyebrow">ДО ФИНИША ВЕЧЕРА</span>
-          <strong id="screen-timer">${timeText(timerRemaining())}</strong>
-          <span class="timer-state">${state.timer.running ? "ИГРА ИДЁТ" : "ОЖИДАНИЕ СТАРТА"}</span>
-        </div>
+      <section class="teams-row">
+        ${state.teams.map((team) => `<article class="team-tile ${leaders.includes(team.id) ? "team-leader" : ""}" style="--team:${team.color}">
+          <span class="tile-name">${escapeHtml(team.name)}</span>
+          <strong class="tile-balance">${money(team.balance)}</strong>
+        </article>`).join("")}
       </section>
-      <section class="screen-columns">
-        <div class="main-column">
-          <section class="task-card">${taskMarkup(task)}</section>
-          ${shop}
-        </div>
-        <aside class="leader-panel">
-          <div class="section-title"><span class="eyebrow">БАЛАНСЫ КОМАНД</span><span>КР</span></div>
-          ${scoreboard(true)}
-          <div class="progress-block">
-            <div class="progress-label"><span>ПРОГРЕСС ИГРЫ</span><b>${task.number} / ${state.tasks.length}</b></div>
-            <div class="progress-track"><i style="width:${(task.number / state.tasks.length) * 100}%"></i></div>
-          </div>
-          <div class="screen-footer"><span>ПУЛЬТ ВЕДУЩЕГО</span><b>${escapeHtml(`${location.origin}${location.pathname}?view=host`)}</b></div>
+      <section class="screen-panels">
+        <div class="task-card">${taskMarkup(task)}</div>
+        <aside class="shop-panel">
+          <div class="shop-head"><span class="eyebrow">МАГАЗИН</span><h2>Подсказки за КР</h2></div>
+          <div class="shop-list">${shop}</div>
         </aside>
       </section>
     </main>`;
