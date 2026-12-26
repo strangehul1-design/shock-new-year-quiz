@@ -37,6 +37,7 @@ body:before {
   background-position: 0 0, 90px 60px, 40px 120px;
   opacity: .35;
 }
+body { overflow-x: hidden; }
 button, input { font: inherit; }
 button { color: inherit; cursor: pointer; }
 
@@ -70,8 +71,10 @@ h1, h2, p { margin-top: 0; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: clamp(12px, 1.8vh, 22px) clamp(16px, 1.8vw, 28px);
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  padding: clamp(10px, 1.6vh, 20px) clamp(14px, 1.5vw, 24px);
   border-radius: clamp(14px, 1.4vw, 20px);
   background: linear-gradient(150deg, color-mix(in srgb, var(--team) 92%, #fff 8%), var(--team));
   color: #101d31;
@@ -91,8 +94,8 @@ h1, h2, p { margin-top: 0; }
   letter-spacing: .14em;
   box-shadow: 0 3px 10px rgba(3, 8, 18, .35);
 }
-.tile-name { font-size: clamp(17px, 1.7vw, 26px); font-weight: 800; letter-spacing: -.01em; }
-.tile-balance { font: 700 clamp(20px, 2.3vw, 36px) var(--mono); letter-spacing: -.03em; white-space: nowrap; }
+.tile-name { min-width: 0; font-size: clamp(15px, 1.5vw, 24px); font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-balance { font: 700 clamp(17px, 1.9vw, 30px) var(--mono); letter-spacing: -.03em; white-space: nowrap; }
 
 .screen-panels { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: clamp(12px, 1.6vw, 22px); min-height: 0; }
 .task-card, .shop-panel, .control-card { border: 1px solid var(--line); border-radius: clamp(16px, 1.6vw, 24px); background: var(--panel); backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(3, 8, 18, .45); }
@@ -113,11 +116,11 @@ h1, h2, p { margin-top: 0; }
 
 .shop-panel { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: clamp(10px, 1.6vh, 18px); padding: clamp(18px, 2.2vw, 32px); overflow: hidden; background: linear-gradient(160deg, rgba(242, 200, 121, .12), var(--panel) 45%); }
 .shop-head h2 { margin: 8px 0 0; font-size: clamp(22px, 2vw, 30px); letter-spacing: -.02em; }
-.shop-list { display: grid; gap: clamp(8px, 1.4vh, 14px); align-content: start; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(242, 200, 121, .35) transparent; }
-.shop-item { display: grid; gap: 6px; padding: clamp(12px, 1.6vh, 18px) clamp(14px, 1.4vw, 20px); border: 1px solid rgba(242, 200, 121, .18); border-radius: 13px; background: rgba(8, 14, 26, .5); }
-.shop-item span { display: grid; gap: 4px; color: #dde8f8; font-size: clamp(16px, 1.4vw, 21px); font-weight: 700; }
-.shop-item small { color: var(--muted); font-size: clamp(12px, 1vw, 14px); font-weight: 400; line-height: 1.45; }
-.shop-item b { color: var(--gold); font: clamp(17px, 1.5vw, 23px) var(--mono); }
+.shop-list { display: grid; gap: clamp(7px, 1.2vh, 12px); align-content: start; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(242, 200, 121, .35) transparent; }
+.shop-item { display: grid; gap: 4px; padding: clamp(9px, 1.3vh, 16px) clamp(12px, 1.2vw, 18px); border: 1px solid rgba(242, 200, 121, .18); border-radius: 13px; background: rgba(8, 14, 26, .5); }
+.shop-item span { display: grid; gap: 3px; color: #dde8f8; font-size: clamp(15px, 1.35vw, 20px); font-weight: 700; }
+.shop-item small { color: var(--muted); font-size: clamp(11px, .95vw, 13px); font-weight: 400; line-height: 1.4; }
+.shop-item b { color: var(--gold); font: clamp(15px, 1.4vw, 21px) var(--mono); }
 .shop-empty { margin: 0; color: var(--muted); font-size: clamp(15px, 1.3vw, 19px); line-height: 1.6; }
 
 /* ── Пульт ведущего ── */
