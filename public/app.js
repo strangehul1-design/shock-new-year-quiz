@@ -64,13 +64,36 @@ function activeTask() {
   return state.tasks.find((task) => task.id === state.activeTask) || state.tasks[0];
 }
 
+function activeSlide() {
+  const task = activeTask();
+  return (task.slides && task.slides[state.slide]) || task.slides?.[0] || {};
+}
+
+function slideShopItems() {
+  const slide = activeSlide();
+  if (!slide.shop?.length) return [];
+  return state.shopItems.filter((item) => slide.shop.includes(item.id));
+}
+
+function taskLabel(task) {
+  return task.number ? `Испытание №${task.number} · ${task.title}` : task.title;
+}
+
 function taskMarkup(task, host = false) {
-  const image = task.image ? `<img class="task-image" src="${task.image}" alt="">` : "";
-  const details = task.items?.length
-    ? `<div class="riddle-grid">${task.items.map((item, index) => `<article class="riddle">
+  const slide = activeSlide();
+  const image = slide.image ? `<img class="task-image" src="${slide.image}" alt="">` : "";
+  const payouts = slide.payouts?.length
+    ? `<div class="payouts">${slide.payouts.map((entry) => `<div class="payout">
+        <span>${escapeHtml(entry.place)}</span><b>${escapeHtml(entry.amount)}</b>
+      </div>`).join("")}</div>`
+    : "";
+  const details = slide.items?.length
+    ? `<div class="riddle-grid">${slide.items.map((item, index) => `<article class="riddle">
         <span class="riddle-index">0${index + 1}</span><div>${escapeHtml(item)}</div>
       </article>`).join("")}</div>`
-    : `<p class="task-description">${escapeHtml(task.description)}</p>`;
+    : slide.description
+      ? `<p class="task-description">${escapeHtml(slide.description)}</p>`
+      : "";
   const hidden = host && task.answers?.length
     ? `<section class="answers ${revealAnswers ? "answers-open" : ""}">
         <button class="text-button" data-action="toggle-answers">${revealAnswers ? "Скрыть ответы" : "Показать ответы ведущему"}</button>
@@ -80,21 +103,26 @@ function taskMarkup(task, host = false) {
     : "";
   return `<div class="task-heading">
     <span class="eyebrow">${escapeHtml(task.kicker)}</span>
-    <span class="task-number">0${task.number} <i>/ 0${state.tasks.length}</i></span>
+    ${task.number ? `<span class="task-number">Слайд ${task.number}.${state.slide}</span>` : ""}
   </div>
   ${image}
   <h2>${escapeHtml(task.title)}</h2>
   ${details}
-  ${task.rules?.length ? `<ul class="rules">${task.rules.map((rule) => `<li>${escapeHtml(rule)}</li>`).join("")}</ul>` : ""}
+  ${payouts}
+  ${slide.rules?.length ? `<ul class="rules">${slide.rules.map((rule) => `<li>${escapeHtml(rule)}</li>`).join("")}</ul>` : ""}
   ${hidden}`;
 }
 
 function header() {
+  const task = state ? activeTask() : null;
+  const center = view === "screen" && task
+    ? `<div class="now-playing">${escapeHtml(taskLabel(task))}</div>`
+    : `<div class="connection"><span class="connection-dot ${connected ? "is-live" : ""}"></span>${connected ? "СИНХРОНИЗИРОВАНО" : "ПОДКЛЮЧЕНИЕ…"}</div>`;
   return `<header class="topbar">
     <a class="brand" href="./" aria-label="Экран игры">
       <span class="brand-mark">Ш</span><span>ШОК<span class="brand-sub">НОВОГОДНИЙ КВИЗ</span></span>
     </a>
-    <div class="connection"><span class="connection-dot ${connected ? "is-live" : ""}"></span>${connected ? "СИНХРОНИЗИРОВАНО" : "ПОДКЛЮЧЕНИЕ…"}</div>
+    ${center}
     <a class="mode-link" href="${view === "host" ? "./?view=screen" : "./?view=host"}">${view === "host" ? "ЭКРАН ↗" : "ПУЛЬТ ↗"}</a>
   </header>`;
 }
@@ -102,12 +130,13 @@ function header() {
 function renderScreen() {
   const task = activeTask();
   const leaders = leaderIds();
-  const shop = state.shopOpen && state.shopItems.length
-    ? state.shopItems.map((item) => `<div class="shop-item">
+  const items = slideShopItems();
+  const shop = items.length
+    ? items.map((item) => `<div class="shop-item">
         <span>${escapeHtml(item.name)}<small>${escapeHtml(item.description)}</small></span>
         <b>${money(item.price)}</b>
       </div>`).join("")
-    : `<p class="shop-empty">Для этого испытания магазин пуст</p>`;
+    : "";
   app.innerHTML = `${header()}
     <main class="screen-layout">
       <section class="teams-row">
@@ -116,12 +145,12 @@ function renderScreen() {
           <strong class="tile-balance">${money(team.balance)}</strong>
         </article>`).join("")}
       </section>
-      <section class="screen-panels">
+      <section class="screen-panels ${items.length ? "" : "panels-single"}">
         <div class="task-card">${taskMarkup(task)}</div>
-        <aside class="shop-panel">
+        ${items.length ? `<aside class="shop-panel">
           <div class="shop-head"><span class="eyebrow">МАГАЗИН</span><h2>Подсказки за КР</h2></div>
           <div class="shop-list">${shop}</div>
-        </aside>
+        </aside>` : ""}
       </section>
     </main>`;
 }
@@ -153,13 +182,13 @@ function hostTeamControls(task) {
 
 function hostStore() {
   const selected = state.teams.find((team) => team.id === selectedTeam) || state.teams[0];
+  const items = slideShopItems();
   return `<section class="control-card">
-    <div class="section-title"><div><span class="eyebrow">МАГАЗИН</span><h2>Подсказки и покупки</h2></div>
-      <button class="toggle ${state.shopOpen ? "toggle-on" : ""}" data-action="toggle-shop">${state.shopOpen ? "НА ЭКРАНЕ" : "ОТКРЫТЬ"}</button></div>
+    <div class="section-title"><div><span class="eyebrow">МАГАЗИН</span><h2>Подсказки и покупки</h2></div></div>
     <p class="muted">Списание с команды: <b>${escapeHtml((state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name)}</b></p>
-    <div class="store-list">${state.shopItems.map((item) => `<button class="store-item" data-action="buy" data-team="${selectedTeam}" data-item="${item.id}" ${!state.shopOpen || selected.balance < item.price ? "disabled" : ""}>
+    <div class="store-list">${items.map((item) => `<button class="store-item" data-action="buy" data-team="${selectedTeam}" data-item="${item.id}" ${selected.balance < item.price ? "disabled" : ""}>
       <span><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.description)}</small></span><strong>${money(item.price)}</strong>
-    </button>`).join("") || `<p class="muted">Для этого испытания магазин не задан.</p>`}</div>
+    </button>`).join("") || `<p class="muted">На этом слайде магазин закрыт. Переключите слайд, чтобы открыть покупки.</p>`}</div>
   </section>`;
 }
 
@@ -184,12 +213,19 @@ function hostTaskControl(task) {
       <button class="button button-quiet" data-action="balance" data-team="${selectedTeam}" data-amount="-50000">Списать −50 000 КР с команды ${escapeHtml((state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name)}</button>
     </div>`;
   }
+  const totalSlides = task.slides?.length || 1;
+  const slideControls = `<div class="slide-controls">
+      <button class="button button-outline" data-action="slide" data-delta="-1" ${state.slide <= 0 ? "disabled" : ""}>◀ Назад</button>
+      <span class="pill">Слайд ${state.slide + 1} / ${totalSlides}</span>
+      <button class="button button-outline" data-action="slide" data-delta="1" ${state.slide >= totalSlides - 1 ? "disabled" : ""}>Вперёд ▶</button>
+    </div>`;
   return `<section class="control-card">
     <div class="section-title"><div><span class="eyebrow">ТЕКУЩЕЕ ИСПЫТАНИЕ</span><h2>Управление заданием</h2></div>
-      <span class="pill">0${task.number} / 0${state.tasks.length}</span></div>
+      <span class="pill">${task.number ? `0${task.number} / 07` : "ПЕРЕРЫВ"}</span></div>
     <div class="task-select">${state.tasks.map((item) => `<button class="task-option ${item.id === task.id ? "task-option-active" : ""}" data-action="select-task" data-task="${item.id}">
-      <span>0${item.number}</span><b>${escapeHtml(item.title)}</b>
+      <span>${item.number ? `0${item.number}` : "❄"}</span><b>${escapeHtml(item.title)}</b>
     </button>`).join("")}</div>
+    ${totalSlides > 1 ? slideControls : ""}
     ${extra}
     ${task.hostNotes ? `<p class="host-note"><b>Ведущему:</b> ${escapeHtml(task.hostNotes)}</p>` : ""}
     ${taskMarkup(task, true)}
@@ -281,6 +317,7 @@ app.addEventListener("click", async (event) => {
   if (button.dataset.item) payload.itemId = button.dataset.item;
   if (button.dataset.task) payload.taskId = button.dataset.task;
   if (button.dataset.box) payload.box = Number(button.dataset.box);
+  if (button.dataset.delta) payload.delta = Number(button.dataset.delta);
   await post(payload);
 });
 
