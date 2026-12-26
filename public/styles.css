@@ -99,7 +99,7 @@ h1, h2, p { margin-top: 0; }
 
 .screen-panels { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); gap: clamp(12px, 1.6vw, 22px); min-height: 0; }
 .task-card, .shop-panel, .control-card { border: 1px solid var(--line); border-radius: clamp(16px, 1.6vw, 24px); background: var(--panel); backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(3, 8, 18, .45); }
-.task-card { position: relative; min-height: 0; padding: clamp(20px, 2.6vw, 44px); overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(159, 216, 255, .3) transparent; }
+.task-card { position: relative; min-height: 0; padding: clamp(20px, 2.6vw, 44px); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(159, 216, 255, .3) transparent; }
 .task-card:before { content: ""; position: absolute; width: 380px; height: 380px; top: -170px; right: -140px; border-radius: 50%; background: rgba(159, 216, 255, .07); filter: blur(2px); pointer-events: none; }
 .task-heading, .section-title { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .task-number { color: var(--gold); font: clamp(15px, 1.4vw, 20px) var(--mono); }
@@ -116,7 +116,7 @@ h1, h2, p { margin-top: 0; }
 
 .shop-panel { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: clamp(10px, 1.6vh, 18px); padding: clamp(18px, 2.2vw, 32px); overflow: hidden; background: linear-gradient(160deg, rgba(242, 200, 121, .12), var(--panel) 45%); }
 .shop-head h2 { margin: 8px 0 0; font-size: clamp(22px, 2vw, 30px); letter-spacing: -.02em; }
-.shop-list { display: grid; gap: clamp(7px, 1.2vh, 12px); align-content: start; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(242, 200, 121, .35) transparent; }
+.shop-list { display: grid; gap: clamp(7px, 1.2vh, 12px); align-content: start; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(242, 200, 121, .35) transparent; }
 .shop-item { display: grid; gap: 4px; padding: clamp(9px, 1.3vh, 16px) clamp(12px, 1.2vw, 18px); border: 1px solid rgba(242, 200, 121, .18); border-radius: 13px; background: rgba(8, 14, 26, .5); }
 .shop-item span { display: grid; gap: 3px; color: #dde8f8; font-size: clamp(15px, 1.35vw, 20px); font-weight: 700; }
 .shop-item small { color: var(--muted); font-size: clamp(11px, .95vw, 13px); font-weight: 400; line-height: 1.4; }
