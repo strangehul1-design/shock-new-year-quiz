@@ -129,30 +129,48 @@ function header() {
   </header>`;
 }
 
-let rouletteSeenAt = 0;
-let rouletteSpinning = false;
-let rouletteSpinTimer = null;
+let rouletteLocal = { key: 0, phase: "idle", timers: [] };
+let rouletteApplyFor = 0;
+
+function rouletteToIdle() {
+  rouletteLocal.phase = "idle";
+  render();
+}
 
 function roulettePhase() {
   const r = state.roulette;
-  if (!r) return null;
-  const at = r.at || 0;
-  if (at > rouletteSeenAt) {
-    rouletteSeenAt = at;
-    rouletteSpinning = true;
-    clearTimeout(rouletteSpinTimer);
-    rouletteSpinTimer = setTimeout(() => {
-      rouletteSpinning = false;
-      render();
-    }, 2600);
+  const key = r ? r.at : 0;
+  if (key !== rouletteLocal.key) {
+    rouletteLocal.timers.forEach(clearTimeout);
+    rouletteLocal.timers = [];
+    rouletteLocal.key = key;
+    rouletteLocal.phase = !r ? "idle" : r.outcome ? "result" : "spin";
+    if (rouletteLocal.phase === "result") {
+      rouletteLocal.timers.push(setTimeout(rouletteToIdle, 3000));
+    }
+  } else if (r && rouletteLocal.phase === "spin" && r.outcome) {
+    rouletteLocal.phase = "result";
+    rouletteLocal.timers.push(setTimeout(rouletteToIdle, 3000));
   }
-  return rouletteSpinning ? "spin" : "result";
+  return rouletteLocal.phase;
+}
+
+function scheduleRouletteApply() {
+  const r = state.roulette;
+  if (view !== "host" || !r || r.appliedAt || rouletteApplyFor === r.at) return;
+  rouletteApplyFor = r.at;
+  setTimeout(() => {
+    if (state?.roulette && !state.roulette.appliedAt && state.roulette.at === r.at) {
+      post({ type: "roulette-apply" });
+    }
+  }, 2600);
 }
 
 function rouletteBanner() {
+  if (state.activeTask !== "bag") return "";
   const r = state.roulette;
-  if (!r || state.activeTask !== "bag") return "";
-  if (roulettePhase() === "spin") {
+  const phase = roulettePhase();
+  if (phase === "spin" && r) {
     return `<div class="roulette-banner roulette-spinning" style="--team:${r.teamColor}">
       <div class="roulette-wheel"></div>
       <div class="roulette-info">
@@ -162,14 +180,27 @@ function rouletteBanner() {
       </div>
     </div>`;
   }
-  const text = r.outcome === "double"
-    ? `Ставка удвоена · +${money(r.amount)}`
-    : r.outcome === "burn"
-      ? `Ставка сгорела · −${money(r.amount)}`
-      : "Персональный подарок!";
-  return `<div class="roulette-banner roulette-${r.outcome}" style="--team:${r.teamColor}">
-    <span class="roulette-team">${escapeHtml(r.teamName)}</span>
-    <strong>${escapeHtml(text)}</strong>
+  if (phase === "result" && r) {
+    const text = r.outcome === "double"
+      ? `Ставка удвоена · +${money(r.amount)}`
+      : r.outcome === "burn"
+        ? `Ставка сгорела · −${money(r.amount)}`
+        : "Персональный подарок!";
+    return `<div class="roulette-banner roulette-${r.outcome}" style="--team:${r.teamColor}">
+      <div class="roulette-wheel roulette-wheel-stopped"></div>
+      <div class="roulette-info">
+        <span class="roulette-team">${escapeHtml(r.teamName)}</span>
+        <strong>${escapeHtml(text)}</strong>
+      </div>
+    </div>`;
+  }
+  return `<div class="roulette-banner roulette-idle">
+    <div class="roulette-wheel roulette-wheel-slow"></div>
+    <div class="roulette-info">
+      <span class="roulette-team">Раунд 1</span>
+      <strong>Рулетка</strong>
+      <small>30% удвоение · 50% ставка сгорит · 20% подарок</small>
+    </div>
   </div>`;
 }
 
@@ -258,13 +289,16 @@ function hostTaskControl(task) {
       <div class="quick-actions">${[[50000, "Лёгкий"], [150000, "Средний"], [250000, "Сложный"]].map(([amount, label]) => `<button data-action="award" data-team="${selectedTeam}" data-amount="${amount}">+${money(amount)} · ${label}</button>`).join("")}</div></div>`;
   } else if (task.id === "bag") {
     const r = state.roulette;
+    const pending = r && !r.appliedAt;
     const rName = (state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name;
     extra = `<div class="special-award"><span class="field-label">Входной билет испытания 7</span>
-      <button class="button button-quiet" data-action="balance" data-team="${selectedTeam}" data-amount="-50000">Списать −50 000 КР с команды ${escapeHtml(rName)}</button>
+      <button class="button button-quiet" data-action="balance" data-team="${selectedTeam}" data-amount="-50000" ${pending ? "disabled" : ""}>Списать −50 000 КР с команды ${escapeHtml(rName)}</button>
     </div>
     <div class="roulette-control"><span class="field-label">Рулетка · ставка берётся из поля суммы (сейчас ${money(customAmount)}, максимум 200 000 КР)</span>
-      <button class="button button-gold" data-action="roulette" data-team="${selectedTeam}" data-amount="${customAmount}" ${customAmount <= 0 ? "disabled" : ""}>Крутить рулетку для ${escapeHtml(rName)}</button>
-      ${r ? `<div class="roulette-result roulette-${r.outcome}"><b>${escapeHtml(r.teamName)}</b> · ${r.outcome === "double" ? `удвоение +${money(r.amount)}` : r.outcome === "burn" ? `ставка сгорела −${money(r.amount)}` : "персональный подарок"}
+      <button class="button button-gold" data-action="roulette" data-team="${selectedTeam}" data-amount="${customAmount}" ${customAmount <= 0 || pending ? "disabled" : ""}>Крутить рулетку для ${escapeHtml(rName)}</button>
+      ${pending ? `<div class="roulette-result"><b>${escapeHtml(r.teamName)}</b> · колесо крутится… результат применится при остановке
+        <button class="text-button" data-action="roulette-apply">Остановить и показать результат</button></div>` : ""}
+      ${r && r.appliedAt ? `<div class="roulette-result roulette-${r.outcome}"><b>${escapeHtml(r.teamName)}</b> · ${r.outcome === "double" ? `удвоение +${money(r.amount)}` : r.outcome === "burn" ? `ставка сгорела −${money(r.amount)}` : "персональный подарок"}
         <button class="text-button" data-action="roulette-hide">Скрыть с экрана</button></div>` : ""}
     </div>`;
   }
@@ -341,6 +375,7 @@ function render() {
     return;
   }
   if (!state) return;
+  scheduleRouletteApply();
   view === "host" ? renderHost() : renderScreen();
 }
 

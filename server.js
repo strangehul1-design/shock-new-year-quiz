@@ -291,6 +291,9 @@ function publicState(role) {
     ...state,
     timer: { ...state.timer, remaining: remainingTime() },
     boxOutcomes: role === "host" ? state.boxOutcomes : {},
+    roulette: state.roulette && role !== "host" && !state.roulette.appliedAt
+      ? { ...state.roulette, outcome: null }
+      : state.roulette,
     log: role === "host" ? state.log : [],
     tasks: state.tasks.map((task) => {
       const { answers, answerCode, hostNotes, ...publicTask } = task;
@@ -320,9 +323,22 @@ function getTeam(teamId) {
   return team;
 }
 
+function settleRoulette() {
+  const r = state.roulette;
+  if (!r || r.appliedAt || Date.now() - r.at <= 15000) return false;
+  const team = state.teams.find((item) => item.id === r.teamId);
+  if (team) {
+    if (r.outcome === "double") team.balance += r.amount;
+    if (r.outcome === "burn") team.balance -= r.amount;
+  }
+  r.appliedAt = Date.now();
+  return true;
+}
+
 function applyAction(action) {
   const previousState = state;
   state = JSON.parse(JSON.stringify(state));
+  settleRoulette();
   try {
     switch (action.type) {
       case "game-reset":
@@ -359,28 +375,33 @@ function applyAction(action) {
       }
       case "roulette": {
         if (state.activeTask !== "bag") throw new Error("Рулетка доступна в испытании «Кот в мешке»");
+        if (state.roulette && !state.roulette.appliedAt) throw new Error("Дождитесь результата текущего броска");
         const team = getTeam(action.teamId);
         if (!Number.isSafeInteger(action.amount) || action.amount <= 0) throw new Error("Укажите ставку");
         if (action.amount > 200000) throw new Error("С собой можно взять до 200 000 КР");
         if (team.balance < action.amount) throw new Error("На балансе команды недостаточно КР");
         const roll = Math.random();
-        let outcome;
-        if (roll < 0.3) {
-          outcome = "double";
-          team.balance += action.amount;
-        } else if (roll < 0.8) {
-          outcome = "burn";
-          team.balance -= action.amount;
-        } else {
-          outcome = "gift";
+        const outcome = roll < 0.3 ? "double" : roll < 0.8 ? "burn" : "gift";
+        state.roulette = { teamId: team.id, teamName: team.name, teamColor: team.color, amount: action.amount, outcome, at: Date.now(), appliedAt: null };
+        break;
+      }
+      case "roulette-apply": {
+        const r = state.roulette;
+        if (!r) throw new Error("Нет активного броска рулетки");
+        if (!r.appliedAt) {
+          const team = state.teams.find((item) => item.id === r.teamId);
+          if (team) {
+            if (r.outcome === "double") team.balance += r.amount;
+            if (r.outcome === "burn") team.balance -= r.amount;
+          }
+          r.appliedAt = Date.now();
+          const outcomeText = r.outcome === "double"
+            ? `удвоение +${r.amount} КР`
+            : r.outcome === "burn"
+              ? `ставка сгорела −${r.amount} КР`
+              : "персональный подарок";
+          state.log.unshift(`Рулетка · ${r.teamName}: ставка ${r.amount} КР → ${outcomeText}`);
         }
-        state.roulette = { teamId: team.id, teamName: team.name, teamColor: team.color, amount: action.amount, outcome, at: Date.now() };
-        const outcomeText = outcome === "double"
-          ? `удвоение +${action.amount} КР`
-          : outcome === "burn"
-            ? `ставка сгорела −${action.amount} КР`
-            : "персональный подарок";
-        state.log.unshift(`Рулетка · ${team.name}: ставка ${action.amount} КР → ${outcomeText}`);
         break;
       }
       case "roulette-hide":

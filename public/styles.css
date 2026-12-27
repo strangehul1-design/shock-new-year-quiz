@@ -237,6 +237,11 @@ h1 em { color: var(--ice); font-style: normal; text-shadow: 0 0 26px rgba(159, 2
 }
 .roulette-info { display: grid; gap: 4px; }
 .roulette-info small { color: var(--muted); font: 12px var(--mono); }
+.roulette-wheel-slow { animation-duration: 7s; opacity: .85; }
+.roulette-wheel-stopped { animation: none; }
+.roulette-idle { border-color: rgba(159, 216, 255, .4); box-shadow: 0 20px 60px rgba(3, 8, 18, .7); }
+.roulette-idle .roulette-team { color: var(--ice); }
+.roulette-idle strong { color: var(--text); }
 @keyframes roulette-rotate {
   to { transform: rotate(360deg); }
 }

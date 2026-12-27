@@ -50,6 +50,7 @@ type RouletteResult = {
 	amount: number;
 	outcome: "double" | "burn" | "gift";
 	at: number;
+	appliedAt: number | null;
 };
 
 type GameState = {
@@ -68,7 +69,7 @@ type GameState = {
 };
 
 type Action =
-	| { type: "timer-toggle" | "timer-reset" | "toggle-shop" | "game-reset" | "roulette-hide" }
+	| { type: "timer-toggle" | "timer-reset" | "toggle-shop" | "game-reset" | "roulette-hide" | "roulette-apply" }
 	| { type: "select-task"; taskId: string }
 	| { type: "slide"; delta: number }
 	| { type: "roulette"; teamId: string; amount: number }
@@ -421,6 +422,16 @@ export class GameRoom extends DurableObject<Env> {
 		state.shopItems = STORE_BY_TASK[state.activeTask] ?? [];
 		state.slide ??= 0;
 		state.roulette ??= null;
+		if (state.roulette && !state.roulette.appliedAt && Date.now() - state.roulette.at > 15000) {
+			const pending = state.roulette;
+			const team = state.teams.find((item) => item.id === pending.teamId);
+			if (team) {
+				if (pending.outcome === "double") team.balance += pending.amount;
+				if (pending.outcome === "burn") team.balance -= pending.amount;
+			}
+			pending.appliedAt = Date.now();
+			this.writeState(state);
+		}
 		const slides = TASKS.find((task) => task.id === state.activeTask)?.slides ?? [];
 		state.slide = Math.min(Math.max(0, state.slide), Math.max(0, slides.length - 1));
 		return state;
@@ -452,6 +463,9 @@ export class GameRoom extends DurableObject<Env> {
 			openedBoxes: view === "host" ? state.openedBoxes : [],
 			boxOutcomes: view === "host" ? state.boxOutcomes : {},
 			log: view === "host" ? state.log : [],
+			roulette: state.roulette && view === "screen" && !state.roulette.appliedAt
+				? { ...state.roulette, outcome: null } as unknown as RouletteResult
+				: state.roulette,
 			tasks: state.tasks.map((task) => {
 				const { answers, answerCode, hostNotes, ...publicTask } = task;
 				if (view === "screen") return publicTask;
@@ -513,22 +527,14 @@ export class GameRoom extends DurableObject<Env> {
 			}
 			case "roulette": {
 				if (state.activeTask !== "bag") throw new Error("Рулетка доступна в испытании «Кот в мешке»");
+				if (state.roulette && !state.roulette.appliedAt) throw new Error("Дождитесь результата текущего броска");
 				const team = state.teams.find((item) => item.id === action.teamId);
 				if (!team) throw new Error("Команда не найдена");
 				if (!Number.isSafeInteger(action.amount) || action.amount <= 0) throw new Error("Укажите ставку");
 				if (action.amount > 200000) throw new Error("С собой можно взять до 200 000 КР");
 				if (team.balance < action.amount) throw new Error("На балансе команды недостаточно КР");
 				const roll = Math.random();
-				let outcome: RouletteResult["outcome"];
-				if (roll < 0.3) {
-					outcome = "double";
-					team.balance += action.amount;
-				} else if (roll < 0.8) {
-					outcome = "burn";
-					team.balance -= action.amount;
-				} else {
-					outcome = "gift";
-				}
+				const outcome: RouletteResult["outcome"] = roll < 0.3 ? "double" : roll < 0.8 ? "burn" : "gift";
 				state.roulette = {
 					teamId: team.id,
 					teamName: team.name,
@@ -536,13 +542,26 @@ export class GameRoom extends DurableObject<Env> {
 					amount: action.amount,
 					outcome,
 					at: Date.now(),
+					appliedAt: null,
 				};
-				const outcomeText = outcome === "double"
-					? `удвоение +${action.amount} КР`
-					: outcome === "burn"
-						? `ставка сгорела −${action.amount} КР`
+				break;
+			}
+			case "roulette-apply": {
+				const r = state.roulette;
+				if (!r) throw new Error("Нет активного броска рулетки");
+				if (r.appliedAt) break;
+				const team = state.teams.find((item) => item.id === r.teamId);
+				if (team) {
+					if (r.outcome === "double") team.balance += r.amount;
+					if (r.outcome === "burn") team.balance -= r.amount;
+				}
+				r.appliedAt = Date.now();
+				const outcomeText = r.outcome === "double"
+					? `удвоение +${r.amount} КР`
+					: r.outcome === "burn"
+						? `ставка сгорела −${r.amount} КР`
 						: "персональный подарок";
-				state.log.unshift(`Рулетка · ${team.name}: ставка ${action.amount} КР → ${outcomeText}`);
+				state.log.unshift(`Рулетка · ${r.teamName}: ставка ${r.amount} КР → ${outcomeText}`);
 				break;
 			}
 			case "roulette-hide":
@@ -701,6 +720,7 @@ function isAction(value: unknown): value is Action {
 		case "toggle-shop":
 		case "game-reset":
 		case "roulette-hide":
+		case "roulette-apply":
 			return true;
 		case "select-task":
 			return "taskId" in value && typeof value.taskId === "string";
