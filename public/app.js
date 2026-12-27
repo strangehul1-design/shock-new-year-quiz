@@ -1,6 +1,7 @@
 const app = document.querySelector("#app");
 const view = new URLSearchParams(location.search).get("view") === "host" ? "host" : "screen";
 const API_BASE = location.hostname.endsWith("github.io")
+  || new URLSearchParams(location.search).get("api") === "remote"
   ? "https://shock-new-year-quiz-api.asiyatort.workers.dev"
   : "";
 const REMOTE = API_BASE.length > 0;
@@ -30,12 +31,10 @@ async function post(action) {
   if (busy) return;
   busy = true;
   try {
-    const headers = { "Content-Type": "application/json" };
-    if (hostToken) headers.Authorization = `Bearer ${hostToken}`;
     const response = await fetch(`${API_BASE}/api/action`, {
       method: "POST",
-      headers,
-      body: JSON.stringify(action),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...action, token: hostToken }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Не удалось выполнить действие");
@@ -354,9 +353,7 @@ app.addEventListener("click", async (event) => {
 });
 
 async function loadState() {
-  const headers = {};
-  if (hostToken) headers.Authorization = `Bearer ${hostToken}`;
-  const response = await fetch(`${API_BASE}/api/state?view=${view}`, { headers });
+  const response = await fetch(`${API_BASE}/api/state?view=${view}&token=${encodeURIComponent(hostToken)}`);
   if (response.status === 401) {
     needsAuth = true;
     render();

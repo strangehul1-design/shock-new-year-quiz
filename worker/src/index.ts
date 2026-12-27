@@ -374,13 +374,12 @@ function parsePrivateData(raw: string): PrivateData {
 	};
 }
 
-async function tokensMatch(provided: string, expected: string): Promise<boolean> {
-	const encoder = new TextEncoder();
-	const [providedHash, expectedHash] = await Promise.all([
-		crypto.subtle.digest("SHA-256", encoder.encode(provided)),
-		crypto.subtle.digest("SHA-256", encoder.encode(expected)),
-	]);
-	return crypto.subtle.timingSafeEqual(providedHash, expectedHash);
+async function tokenHashMatches(provided: string, expectedHashHex: string): Promise<boolean> {
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(provided)));
+	const bytes = expectedHashHex.match(/[0-9a-f]{2}/gi) ?? [];
+	const expected = new Uint8Array(bytes.map((pair) => parseInt(pair, 16)));
+	if (digest.length !== expected.length || expected.length === 0) return false;
+	return crypto.subtle.timingSafeEqual(digest, expected);
 }
 
 function parseSocketAttachment(socket: WebSocket): SocketAttachment {
@@ -647,7 +646,7 @@ export class GameRoom extends DurableObject<Env> {
 				|| payload.type !== "auth"
 				|| !("token" in payload)
 				|| typeof payload.token !== "string"
-				|| !await tokensMatch(payload.token, this.env.HOST_PASSWORD)
+				|| !await tokenHashMatches(payload.token, this.env.HOST_PASSWORD_HASH)
 			) {
 				socket.send(JSON.stringify({ type: "auth_error" }));
 				socket.close(1008, "Unauthorized");
@@ -754,19 +753,19 @@ export default {
 		}
 		if (url.pathname === "/api/state" && request.method === "GET") {
 			const view: View = url.searchParams.get("view") === "host" ? "host" : "screen";
-			if (view === "host" && !await isAuthorized(request, env.HOST_PASSWORD)) {
+			if (view === "host" && !await isAuthorized(request, env.HOST_PASSWORD_HASH)) {
 				return jsonResponse({ error: "Неверный код ведущего" }, 401, headers);
 			}
 			return jsonResponse(await room.getState(view), 200, headers);
 		}
 		if (url.pathname === "/api/action" && request.method === "POST") {
-			if (!await isAuthorized(request, env.HOST_PASSWORD)) {
-				return jsonResponse({ error: "Неверный код ведущего" }, 401, headers);
-			}
 			const length = Number(request.headers.get("Content-Length") ?? 0);
 			if (length > 4096) return jsonResponse({ error: "Слишком большой запрос" }, 413, headers);
 			try {
 				const action: unknown = await request.json();
+				if (!await isAuthorized(request, env.HOST_PASSWORD_HASH, (action as { token?: unknown })?.token)) {
+					return jsonResponse({ error: "Неверный код ведущего" }, 401, headers);
+				}
 				if (!isAction(action)) return jsonResponse({ error: "Некорректное действие" }, 400, headers);
 				return jsonResponse({ state: await room.applyAction(action) }, 200, headers);
 			} catch (error) {
@@ -782,8 +781,16 @@ export default {
 	},
 } satisfies ExportedHandler<Env>;
 
-async function isAuthorized(request: Request, expected: string): Promise<boolean> {
+async function isAuthorized(request: Request, expectedHashHex: string, bodyToken?: unknown): Promise<boolean> {
+	const url = new URL(request.url);
 	const header = request.headers.get("Authorization");
-	if (!header?.startsWith("Bearer ")) return false;
-	return tokensMatch(header.slice(7), expected);
+	const candidates = [
+		typeof bodyToken === "string" ? bodyToken : null,
+		url.searchParams.get("token"),
+		header?.startsWith("Bearer ") ? header.slice(7) : null,
+	];
+	for (const candidate of candidates) {
+		if (candidate && await tokenHashMatches(candidate, expectedHashHex)) return true;
+	}
+	return false;
 }

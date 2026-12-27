@@ -14,7 +14,7 @@ export default defineConfig({
 		},
 		env: {
 			GAME_ROOM: bindings.durableObject({ worker: "shock-new-year-quiz-api", exportName: "GameRoom" }),
-			HOST_PASSWORD: bindings.secret(),
+			HOST_PASSWORD_HASH: bindings.text("fb23b2772d93a37aa9e0864a282488214c321da1dd0b4f0b9159d7a35880bd95"),
 			PRIVATE_DATA: bindings.secret(),
 			ALLOWED_ORIGIN: bindings.text("https://strangehul1-design.github.io"),
 		},
