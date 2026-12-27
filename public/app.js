@@ -74,6 +74,52 @@ function slideShopItems() {
   return state.shopItems.filter((item) => slide.shop.includes(item.id));
 }
 
+function musicCellFor(n) {
+  return (state.musicCells || []).find((cell) => cell.n === n);
+}
+
+function musicActiveMarkup(cell, board, host) {
+  const label = cell.kind === "song"
+    ? "♪ Угадайте песню"
+    : cell.kind === "movie"
+      ? "Назовите фильм по кадру"
+      : "Денежный бонус";
+  let body = "";
+  if (cell.kind === "song") {
+    body = `${host ? "" : `<div class="music-playing">♪ фрагмент играет</div>`}
+      <div class="music-riddles">${(cell.riddles || []).map((riddle) => `<span>${escapeHtml(riddle)}</span>`).join("<i>+</i>")}</div>`;
+  } else if (cell.kind === "movie") {
+    body = `<img class="music-frame" src="${cell.image}" alt="Кадр из новогоднего фильма">`;
+  } else {
+    body = `<div class="music-bonus">+${money(cell.amount)}</div>`;
+  }
+  const answer = cell.answer && (host || board.reveal)
+    ? `<div class="music-answer">${escapeHtml(cell.answer)}</div>`
+    : "";
+  return `<div class="music-active">
+    <span class="eyebrow">КЛЕТКА ${cell.n} · ${escapeHtml(label)}</span>
+    ${body}
+    ${answer}
+  </div>`;
+}
+
+function musicBoardMarkup(host) {
+  const board = state.music || { opened: [], active: null, reveal: false };
+  if (board.active !== null) {
+    const cell = musicCellFor(board.active);
+    if (cell) return musicActiveMarkup(cell, board, host);
+  }
+  return `<div class="music-board ${host ? "music-board-host" : ""}">${(state.musicCells || []).map((cell) => {
+    const opened = board.opened.includes(cell.n);
+    const icon = !opened ? cell.n : cell.kind === "song" ? "♪" : cell.kind === "movie" ? "★" : "+";
+    const tag = host ? "button" : "div";
+    const attrs = host
+      ? `data-action="music-open" data-cell="${cell.n}" ${opened ? "disabled" : ""}`
+      : "";
+    return `<${tag} class="music-cell ${opened ? `cell-opened cell-${cell.kind}` : ""}" ${attrs}><span>${icon}</span></${tag}>`;
+  }).join("")}</div>`;
+}
+
 function taskLabel(task) {
   return task.number ? `Испытание ${task.number} · ${task.title}` : task.title;
 }
@@ -130,6 +176,58 @@ function header() {
 }
 
 let rouletteLocal = { key: 0, phase: "idle", timers: [] };
+
+let audio = null;
+let audioSrc = null;
+let soundBlocked = false;
+
+function stopAudio() {
+  if (audio) {
+    audio.pause();
+    audio = null;
+  }
+  audioSrc = null;
+}
+
+function syncAudio() {
+  if (view !== "screen" || !state) {
+    stopAudio();
+    return;
+  }
+  const task = activeTask();
+  const slide = activeSlide();
+  const board = state.music;
+  let src = null;
+  if (task.id === "music" && slide.board && board && board.active !== null) {
+    const cell = musicCellFor(board.active);
+    if (cell?.kind === "song" && cell.audio) src = cell.audio;
+  }
+  if (src === audioSrc) return;
+  stopAudio();
+  if (!src) {
+    if (soundBlocked) {
+      soundBlocked = false;
+      render();
+    }
+    return;
+  }
+  audio = new Audio(src);
+  audio.loop = true;
+  audioSrc = src;
+  audio.play()
+    .then(() => {
+      if (soundBlocked) {
+        soundBlocked = false;
+        render();
+      }
+    })
+    .catch(() => {
+      if (!soundBlocked) {
+        soundBlocked = true;
+        render();
+      }
+    });
+}
 
 function rouletteToIdle() {
   rouletteLocal.phase = "idle";
@@ -194,6 +292,7 @@ function rouletteBanner() {
 
 function renderScreen() {
   const task = activeTask();
+  const slide = activeSlide();
   const leaders = leaderIds();
   const items = slideShopItems();
   const shop = items.length
@@ -201,6 +300,12 @@ function renderScreen() {
         <span>${escapeHtml(item.name)}<small>${escapeHtml(item.description)}</small></span>
         <b>${money(item.price)}</b>
       </div>`).join("")
+    : "";
+  const taskContent = task.id === "music" && slide.board
+    ? musicBoardMarkup(false)
+    : taskMarkup(task);
+  const soundOverlay = soundBlocked
+    ? `<button class="sound-overlay" data-action="sound-enable">🔊 Нажмите, чтобы включить звук</button>`
     : "";
   app.innerHTML = `${header()}
     <main class="screen-layout">
@@ -210,13 +315,14 @@ function renderScreen() {
         </article>`).join("")}
       </section>
       <section class="screen-panels ${items.length ? "" : "panels-single"}">
-        <div class="task-card">${taskMarkup(task)}</div>
+        <div class="task-card">${taskContent}</div>
         ${items.length ? `<aside class="shop-panel">
           <div class="shop-head"><span class="eyebrow">МАГАЗИН</span><h2>Подсказки за КР</h2></div>
           <div class="shop-list">${shop}</div>
         </aside>` : ""}
       </section>
       ${rouletteBanner()}
+      ${soundOverlay}
     </main>`;
 }
 
@@ -275,6 +381,21 @@ function hostTaskControl(task) {
   } else if (task.id === "envelope") {
     extra = `<div class="special-award"><span class="field-label">Награда за открытый конверт (ставку спишите корректировкой баланса)</span>
       <div class="quick-actions">${[[50000, "Лёгкий"], [150000, "Средний"], [250000, "Сложный"]].map(([amount, label]) => `<button data-action="award" data-team="${selectedTeam}" data-amount="${amount}">+${money(amount)} · ${label}</button>`).join("")}</div></div>`;
+  } else if (task.id === "music") {
+    const board = state.music || { opened: [], active: null, reveal: false };
+    const cell = board.active !== null ? musicCellFor(board.active) : null;
+    extra = `<div class="music-control"><span class="field-label">Игровое поле · открыто ${board.opened.length} из 25 клеток</span>
+      ${cell ? `<div class="music-active-info">
+        <b>Клетка ${cell.n}</b> · ${cell.kind === "song" ? "песня" : cell.kind === "movie" ? "кадр из фильма" : `бонус +${money(cell.amount)}`}
+        ${cell.answer ? `<p class="host-note"><b>Ответ:</b> ${escapeHtml(cell.answer)}</p>` : ""}
+        ${cell.kind === "song" ? `<p class="muted">Фрагмент играет на экране проектора.</p>` : ""}
+        <div class="quick-actions">
+          ${cell.answer && !board.reveal ? `<button data-action="music-reveal">Показать ответ на экране</button>` : ""}
+          ${cell.kind === "bonus" ? `<span class="muted">Начислите бонус выбранной команде кнопкой «Начислить».</span>` : ""}
+          <button data-action="music-close">Закрыть клетку</button>
+        </div>
+      </div>` : musicBoardMarkup(true)}
+    </div>`;
   } else if (task.id === "bag") {
     const r = state.roulette;
     const pending = r && !r.appliedAt;
@@ -364,6 +485,7 @@ function render() {
   }
   if (!state) return;
   view === "host" ? renderHost() : renderScreen();
+  syncAudio();
 }
 
 app.addEventListener("click", async (event) => {
@@ -377,6 +499,12 @@ app.addEventListener("click", async (event) => {
   }
   if (action === "select-team") {
     selectedTeam = button.dataset.team;
+    render();
+    return;
+  }
+  if (action === "sound-enable") {
+    soundBlocked = false;
+    if (audio) audio.play().catch(() => { soundBlocked = true; });
     render();
     return;
   }
@@ -400,6 +528,7 @@ app.addEventListener("click", async (event) => {
   if (button.dataset.item) payload.itemId = button.dataset.item;
   if (button.dataset.task) payload.taskId = button.dataset.task;
   if (button.dataset.box) payload.box = Number(button.dataset.box);
+  if (button.dataset.cell) payload.cell = Number(button.dataset.cell);
   if (button.dataset.delta) payload.delta = Number(button.dataset.delta);
   await post(payload);
 });

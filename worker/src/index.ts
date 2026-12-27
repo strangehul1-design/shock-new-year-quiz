@@ -24,6 +24,23 @@ type Slide = {
 	rules?: string[];
 	payouts?: { place: string; amount: string }[];
 	shop?: string[];
+	board?: boolean;
+};
+
+type MusicCell = {
+	n: number;
+	kind: "song" | "movie" | "bonus";
+	riddles?: string[];
+	answer?: string;
+	audio?: string;
+	image?: string;
+	amount?: number;
+};
+
+type MusicBoard = {
+	opened: number[];
+	active: number | null;
+	reveal: boolean;
 };
 
 type Task = {
@@ -65,17 +82,20 @@ type GameState = {
 	openedBoxes: number[];
 	boxOutcomes: Record<string, string>;
 	roulette: RouletteResult | null;
+	music: MusicBoard;
+	musicCells?: MusicCell[];
 	log: string[];
 };
 
 type Action =
-	| { type: "timer-toggle" | "timer-reset" | "toggle-shop" | "game-reset" | "roulette-hide" | "roulette-apply" }
+		| { type: "timer-toggle" | "timer-reset" | "toggle-shop" | "game-reset" | "roulette-hide" | "roulette-apply" | "music-reveal" | "music-close" }
 	| { type: "select-task"; taskId: string }
 	| { type: "slide"; delta: number }
 	| { type: "roulette"; teamId: string; amount: number }
 	| { type: "balance" | "award"; teamId: string; amount: number }
 	| { type: "buy"; teamId: string; itemId: string }
-	| { type: "open-box"; teamId: string; box: number };
+	| { type: "open-box"; teamId: string; box: number }
+	| { type: "music-open"; cell: number };
 
 type PrivateData = {
 	answers: string[];
@@ -95,6 +115,94 @@ const INITIAL_TEAMS: Team[] = [
 	{ id: "team-2", name: "Команда 2", players: null, color: "#83c7a6", balance: 500000 },
 	{ id: "team-3", name: "Команда 3", players: null, color: "#93aee8", balance: 500000 },
 	{ id: "team-4", name: "Команда 4", players: null, color: "#e38a78", balance: 500000 },
+];
+
+const MUSIC_CELLS: MusicCell[] = [
+	{
+		n: 1,
+		kind: "song",
+		riddles: ["Счастливая цифра", "Цвет снега", "Животное из популярной песни группы «Любэ»"],
+		answer: "Лариса Долина — «Три белых коня» (к/ф «Чародеи»)",
+		audio: "./music/song1.mp3",
+	},
+	{ n: 2, kind: "movie", answer: "Умка", image: "./music/movie1.jpg" },
+	{ n: 3, kind: "bonus", amount: 100000 },
+	{
+		n: 4,
+		kind: "song",
+		riddles: ["Украшения колючей красавицы", "Огонёк, который задувают с желанием", "Громкий сюрприз с конфетти", "Тайник, который дед принёс летом"],
+		answer: "Инна Маликова и «Новые Самоцветы» — «Новогодние игрушки»",
+		audio: "./music/song2.mp3",
+	},
+	{ n: 5, kind: "movie", answer: "Один дома", image: "./music/movie2.jpg" },
+	{
+		n: 6,
+		kind: "song",
+		riddles: ["Одеяло с неба на все дворы", "Деревья, наряжаемые раз в год", "Бесплатный аттракцион от мороза", "Два бревна, летящие по снегу", "Карета, которую малыш везёт за верёвочку", "Головной убор с двусторонней акустикой"],
+		answer: "«Дилижанс» — «Новогодняя»",
+		audio: "./music/song3.mp3",
+	},
+	{ n: 7, kind: "bonus", amount: 75000 },
+	{ n: 8, kind: "movie", answer: "Ирония судьбы, или С лёгким паром!", image: "./music/movie3.jpg" },
+	{
+		n: 9,
+		kind: "song",
+		riddles: ["Праздник мандаринов и оливье", "Он не ползёт, а летит к нам", "Волшебство уже на пороге", "Желание из-под ёлки исполняется", "Вера в лучшее круглый год", "Гости подарили открытку без номинала"],
+		answer: "«Дискотека Авария» — «Новогодняя»",
+		audio: "./music/song4.mp3",
+	},
+	{ n: 10, kind: "movie", answer: "Морозко", image: "./music/movie4.jpg" },
+	{ n: 11, kind: "bonus", amount: 50000 },
+	{
+		n: 12,
+		kind: "song",
+		riddles: ["Акушерка из тайги вместо роддома", "Пять лет на ровном месте без переездов", "Гардероб, которому не нужны ни дублёнка, ни сарафан", "Фигура, как у школьной указки, и цвет, как у кузнечика"],
+		answer: "«В лесу родилась ёлочка»",
+		audio: "./music/song5.mp3",
+	},
+	{ n: 13, kind: "movie", answer: "Щелкунчик", image: "./music/movie5.jpg" },
+	{
+		n: 14,
+		kind: "song",
+		riddles: ["Три слога веселья", "Снежная особа цвета первого снега", "Визит без звонка — просто открылась дверь", "Дворник снежного царства вышла на работу"],
+		answer: "София Ротару — «Белая зима»",
+		audio: "./music/song6.mp3",
+	},
+	{ n: 15, kind: "bonus", amount: 150000 },
+	{ n: 16, kind: "movie", answer: "Снежная королева", image: "./music/movie6.jpg" },
+	{
+		n: 17,
+		kind: "song",
+		riddles: ["Где-то далеко, где даже летом минус тридцать", "Косолапые тяжеловесы качают планету, как кровать для малыша", "Мимо проплывают эпохи, как айсберги в океане", "Водные просторы дремлют под бронёй изо льда", "Снова качают — и наш шар с нами вместе крутится"],
+		answer: "Аида Ведищева — «Песенка о медведях»",
+		audio: "./music/song7.mp3",
+	},
+	{ n: 18, kind: "movie", answer: "Гринч — похититель Рождества", image: "./music/movie7.jpg" },
+	{
+		n: 19,
+		kind: "song",
+		riddles: ["Столько пальцев на одной руке и минут на перерыв", "Звон, который куранты подарят на пороге праздника", "Столько же пальцев — и снова минут", "Тех, кто дулся друг на друга, снова сделают одной командой"],
+		answer: "Людмила Гурченко — «Пять минут» (к/ф «Карнавальная ночь»)",
+		audio: "./music/song8.mp3",
+	},
+	{ n: 20, kind: "movie", answer: "Зима в Простоквашино", image: "./music/movie8.jpg" },
+	{
+		n: 21,
+		kind: "song",
+		riddles: ["Зима взвыла серебряным свистом", "Ливень отбивает дробь, упругий, как струна", "Звёзды кружат в хороводе вокруг полюса", "Улицы шумят, как пчелиные ульи", "Люди как люди — а видят только спины", "Все идут своей дорогой, не оборачиваясь", "Часть из них исчезает из жизни навсегда", "И потом уже никакие поиски не помогут"],
+		answer: "Нина Бродская — «Звенит январская вьюга» (к/ф «Иван Васильевич меняет профессию»)",
+		audio: "./music/song9.mp3",
+	},
+	{ n: 22, kind: "movie", answer: "Чебурашка. История новогоднего чуда", image: "./music/movie9.jpg" },
+	{ n: 23, kind: "bonus", amount: 200000 },
+	{
+		n: 24,
+		kind: "song",
+		riddles: ["Нам ни жарко, ни холодно, ни страшно", "Что делаем, даже когда дрожим", "Зубастый ночной хищник", "Птица, которая охотится в темноте", "Работа уже назначена, не отмазаться", "Самое страшное время суток", "Трава с магической репутацией, которую скашиваем с припевом"],
+		answer: "Юрий Никулин — «Песня про зайцев» (к/ф «Бриллиантовая рука»)",
+		audio: "./music/song10.mp3",
+	},
+	{ n: 25, kind: "movie", answer: "Серебряные коньки", image: "./music/movie10.jpg" },
 ];
 
 const TASKS: Task[] = [
@@ -233,20 +341,20 @@ const TASKS: Task[] = [
 		title: "Музыкальная биржа",
 		slides: [
 			{
-				description: "Ведущий включает короткие фрагменты песен. Называйте исполнителя и название трека, отвечайте на вопросы о новогодних фильмах — и можете поставить часть капитала на свой ответ.",
+				description: "Игровое поле 5×5: за клетками спрятаны песни, кадры из новогодних фильмов и денежные бонусы. Команда выбирает клетку и делает ставку на свой ответ.",
 				rules: [
-					"Поле 5×5: в клетках — музыка, новогодние фильмы и денежные бонусы.",
-					"Верный ответ увеличивает ставку в 1,5 раза.",
-					"Неверный ответ — поставленная сумма сгорает.",
+					"В клетках с песней звучит фрагмент — угадайте её по подсказкам и музыке.",
+					"В клетках с кадром — назовите новогодний фильм по кадру.",
+					"Верный ответ увеличивает ставку в 1,5 раза, неверный — ставка сгорает.",
+					"Бонусные клетки сразу приносят команде КР.",
 				],
 			},
 			{
-				description: "Игра идёт! Слушайте фрагменты, выбирайте клетки и решайте, сколько поставить на свой ответ.",
-				rules: ["Ставка при верном ответе вырастает в 1,5 раза, при неверном — сгорает."],
+				board: true,
 				shop: ["music-slot", "spy-next", "sabotage"],
 			},
 		],
-		hostNotes: "Ставки и выигрыши вносятся вручную через корректировку баланса команды.",
+		hostNotes: "Открывайте клетки кнопками на пульте: фрагмент играет на экране, ответ виден только вам — жмите «Показать ответ», когда команда ответит. Выигрыш (ставка ×1,5) и сгоревшую ставку вносите корректировкой баланса. Бонусные клетки: +100 000, +75 000, +50 000, +150 000, +200 000 КР.",
 	},
 	{
 		id: "envelope",
@@ -351,6 +459,7 @@ function createInitialState(): GameState {
 		openedBoxes: [],
 		boxOutcomes: {},
 		roulette: null,
+		music: { opened: [], active: null, reveal: false },
 		log: [],
 	};
 }
@@ -424,6 +533,7 @@ export class GameRoom extends DurableObject<Env> {
 		state.shopItems = STORE_BY_TASK[state.activeTask] ?? [];
 		state.slide ??= 0;
 		state.roulette ??= null;
+		state.music ??= { opened: [], active: null, reveal: false };
 		if (state.roulette && !state.roulette.appliedAt && Date.now() - state.roulette.at > 15000) {
 			this.applyRoulette(state);
 			this.writeState(state);
@@ -462,6 +572,11 @@ export class GameRoom extends DurableObject<Env> {
 			roulette: state.roulette && view === "screen" && !state.roulette.appliedAt
 				? { ...state.roulette, outcome: null } as unknown as RouletteResult
 				: state.roulette,
+			musicCells: MUSIC_CELLS.map((cell) => {
+				if (view === "host" || (state.music.reveal && state.music.active === cell.n)) return cell;
+				const { answer, ...publicCell } = cell;
+				return publicCell;
+			}),
 			tasks: state.tasks.map((task) => {
 				const { answers, answerCode, hostNotes, ...publicTask } = task;
 				if (view === "screen") return publicTask;
@@ -623,6 +738,27 @@ export class GameRoom extends DurableObject<Env> {
 				state.log.unshift(`Коробка ${action.box}: ${state.boxOutcomes[key]}`);
 				break;
 			}
+			case "music-open": {
+				if (state.activeTask !== "music") throw new Error("Поле доступно в испытании «Музыкальная биржа»");
+				const cell = MUSIC_CELLS.find((item) => item.n === action.cell);
+				if (!cell) throw new Error("Клетка не найдена");
+				if (state.music.opened.includes(cell.n)) throw new Error("Эта клетка уже открыта");
+				if (state.music.active !== null) throw new Error("Сначала закройте текущую клетку");
+				state.music.opened.push(cell.n);
+				state.music.active = cell.n;
+				state.music.reveal = false;
+				state.log.unshift(`Музыкальная биржа: открыта клетка ${cell.n}`);
+				break;
+			}
+			case "music-reveal": {
+				if (state.music.active === null) throw new Error("Сначала откройте клетку");
+				state.music.reveal = true;
+				break;
+			}
+			case "music-close":
+				state.music.active = null;
+				state.music.reveal = false;
+				break;
 		}
 		state.log = state.log.slice(0, 100);
 		this.writeState(state);
@@ -732,6 +868,8 @@ function isAction(value: unknown): value is Action {
 		case "game-reset":
 		case "roulette-hide":
 		case "roulette-apply":
+		case "music-reveal":
+		case "music-close":
 			return true;
 		case "select-task":
 			return "taskId" in value && typeof value.taskId === "string";
@@ -760,6 +898,12 @@ function isAction(value: unknown): value is Action {
 				&& "box" in value
 				&& typeof value.box === "number"
 				&& Number.isInteger(value.box);
+		case "music-open":
+			return "cell" in value
+				&& typeof value.cell === "number"
+				&& Number.isInteger(value.cell)
+				&& value.cell >= 1
+				&& value.cell <= 25;
 		default:
 			return false;
 	}
