@@ -49,6 +49,7 @@ type RouletteResult = {
 	teamColor: string;
 	amount: number;
 	outcome: "double" | "burn" | "gift";
+	at: number;
 };
 
 type GameState = {
@@ -534,6 +535,7 @@ export class GameRoom extends DurableObject<Env> {
 					teamColor: team.color,
 					amount: action.amount,
 					outcome,
+					at: Date.now(),
 				};
 				const outcomeText = outcome === "double"
 					? `удвоение +${action.amount} КР`

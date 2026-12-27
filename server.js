@@ -374,7 +374,7 @@ function applyAction(action) {
         } else {
           outcome = "gift";
         }
-        state.roulette = { teamId: team.id, teamName: team.name, teamColor: team.color, amount: action.amount, outcome };
+        state.roulette = { teamId: team.id, teamName: team.name, teamColor: team.color, amount: action.amount, outcome, at: Date.now() };
         const outcomeText = outcome === "double"
           ? `удвоение +${action.amount} КР`
           : outcome === "burn"

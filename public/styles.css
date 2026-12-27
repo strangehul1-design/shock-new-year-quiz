@@ -215,6 +215,31 @@ h1 em { color: var(--ice); font-style: normal; text-shadow: 0 0 26px rgba(159, 2
 .roulette-double strong { color: #7fe3b1; }
 .roulette-burn strong { color: #f0917e; }
 .roulette-gift strong { color: var(--gold); }
+.roulette-spinning { gap: 22px; }
+.roulette-wheel {
+  flex: 0 0 auto;
+  width: clamp(56px, 7vh, 84px);
+  height: clamp(56px, 7vh, 84px);
+  border-radius: 50%;
+  background: conic-gradient(#7fe3b1 0 30%, #f0917e 30% 80%, var(--gold) 80% 100%);
+  border: 3px solid rgba(255, 255, 255, .85);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--team) 55%, transparent);
+  animation: roulette-rotate .55s linear infinite;
+  position: relative;
+}
+.roulette-wheel:after {
+  content: "";
+  position: absolute;
+  inset: 32%;
+  border-radius: 50%;
+  background: #0a1220;
+  border: 2px solid rgba(255, 255, 255, .7);
+}
+.roulette-info { display: grid; gap: 4px; }
+.roulette-info small { color: var(--muted); font: 12px var(--mono); }
+@keyframes roulette-rotate {
+  to { transform: rotate(360deg); }
+}
 @keyframes roulette-pop {
   from { opacity: 0; transform: translateX(-50%) translateY(24px) scale(.94); }
   to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }

@@ -129,9 +129,39 @@ function header() {
   </header>`;
 }
 
+let rouletteSeenAt = 0;
+let rouletteSpinning = false;
+let rouletteSpinTimer = null;
+
+function roulettePhase() {
+  const r = state.roulette;
+  if (!r) return null;
+  const at = r.at || 0;
+  if (at > rouletteSeenAt) {
+    rouletteSeenAt = at;
+    rouletteSpinning = true;
+    clearTimeout(rouletteSpinTimer);
+    rouletteSpinTimer = setTimeout(() => {
+      rouletteSpinning = false;
+      render();
+    }, 2600);
+  }
+  return rouletteSpinning ? "spin" : "result";
+}
+
 function rouletteBanner() {
   const r = state.roulette;
   if (!r || state.activeTask !== "bag") return "";
+  if (roulettePhase() === "spin") {
+    return `<div class="roulette-banner roulette-spinning" style="--team:${r.teamColor}">
+      <div class="roulette-wheel"></div>
+      <div class="roulette-info">
+        <span class="roulette-team">${escapeHtml(r.teamName)}</span>
+        <strong>Рулетка крутится…</strong>
+        <small>ставка ${money(r.amount)}</small>
+      </div>
+    </div>`;
+  }
   const text = r.outcome === "double"
     ? `Ставка удвоена · +${money(r.amount)}`
     : r.outcome === "burn"
