@@ -130,7 +130,6 @@ function header() {
 }
 
 let rouletteLocal = { key: 0, phase: "idle", timers: [] };
-let rouletteApplyFor = 0;
 
 function rouletteToIdle() {
   rouletteLocal.phase = "idle";
@@ -153,17 +152,6 @@ function roulettePhase() {
     rouletteLocal.timers.push(setTimeout(rouletteToIdle, 3000));
   }
   return rouletteLocal.phase;
-}
-
-function scheduleRouletteApply() {
-  const r = state.roulette;
-  if (view !== "host" || !r || r.appliedAt || rouletteApplyFor === r.at) return;
-  rouletteApplyFor = r.at;
-  setTimeout(() => {
-    if (state?.roulette && !state.roulette.appliedAt && state.roulette.at === r.at) {
-      post({ type: "roulette-apply" });
-    }
-  }, 2600);
 }
 
 function rouletteBanner() {
@@ -375,7 +363,6 @@ function render() {
     return;
   }
   if (!state) return;
-  scheduleRouletteApply();
   view === "host" ? renderHost() : renderScreen();
 }
 

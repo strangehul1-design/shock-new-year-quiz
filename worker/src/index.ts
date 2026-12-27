@@ -88,6 +88,8 @@ type SocketAttachment = {
 	authenticated: boolean;
 };
 
+const ROULETTE_SPIN_MS = 6000;
+
 const INITIAL_TEAMS: Team[] = [
 	{ id: "team-1", name: "Команда 1", players: null, color: "#e5b95e", balance: 500000 },
 	{ id: "team-2", name: "Команда 2", players: null, color: "#83c7a6", balance: 500000 },
@@ -423,13 +425,7 @@ export class GameRoom extends DurableObject<Env> {
 		state.slide ??= 0;
 		state.roulette ??= null;
 		if (state.roulette && !state.roulette.appliedAt && Date.now() - state.roulette.at > 15000) {
-			const pending = state.roulette;
-			const team = state.teams.find((item) => item.id === pending.teamId);
-			if (team) {
-				if (pending.outcome === "double") team.balance += pending.amount;
-				if (pending.outcome === "burn") team.balance -= pending.amount;
-			}
-			pending.appliedAt = Date.now();
+			this.applyRoulette(state);
 			this.writeState(state);
 		}
 		const slides = TASKS.find((task) => task.id === state.activeTask)?.slides ?? [];
@@ -484,6 +480,33 @@ export class GameRoom extends DurableObject<Env> {
 	async getState(view: View): Promise<GameState> {
 		const state = this.readState();
 		return this.presentState(state, view);
+	}
+
+	private applyRoulette(state: GameState): boolean {
+		const r = state.roulette;
+		if (!r || r.appliedAt) return false;
+		const team = state.teams.find((item) => item.id === r.teamId);
+		if (team) {
+			if (r.outcome === "double") team.balance += r.amount;
+			if (r.outcome === "burn") team.balance -= r.amount;
+		}
+		r.appliedAt = Date.now();
+		const outcomeText = r.outcome === "double"
+			? `удвоение +${r.amount} КР`
+			: r.outcome === "burn"
+				? `ставка сгорела −${r.amount} КР`
+				: "персональный подарок";
+		state.log.unshift(`Рулетка · ${r.teamName}: ставка ${r.amount} КР → ${outcomeText}`);
+		return true;
+	}
+
+	async alarm(): Promise<void> {
+		const state = this.readState();
+		if (this.applyRoulette(state)) {
+			state.log = state.log.slice(0, 100);
+			this.writeState(state);
+			this.broadcast(state);
+		}
 	}
 
 	async applyAction(action: Action): Promise<GameState> {
@@ -544,24 +567,12 @@ export class GameRoom extends DurableObject<Env> {
 					at: Date.now(),
 					appliedAt: null,
 				};
+				await this.ctx.storage.setAlarm(Date.now() + ROULETTE_SPIN_MS);
 				break;
 			}
 			case "roulette-apply": {
-				const r = state.roulette;
-				if (!r) throw new Error("Нет активного броска рулетки");
-				if (r.appliedAt) break;
-				const team = state.teams.find((item) => item.id === r.teamId);
-				if (team) {
-					if (r.outcome === "double") team.balance += r.amount;
-					if (r.outcome === "burn") team.balance -= r.amount;
-				}
-				r.appliedAt = Date.now();
-				const outcomeText = r.outcome === "double"
-					? `удвоение +${r.amount} КР`
-					: r.outcome === "burn"
-						? `ставка сгорела −${r.amount} КР`
-						: "персональный подарок";
-				state.log.unshift(`Рулетка · ${r.teamName}: ставка ${r.amount} КР → ${outcomeText}`);
+				if (!state.roulette) throw new Error("Нет активного броска рулетки");
+				this.applyRoulette(state);
 				break;
 			}
 			case "roulette-hide":

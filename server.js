@@ -323,9 +323,13 @@ function getTeam(teamId) {
   return team;
 }
 
-function settleRoulette() {
+const ROULETTE_SPIN_MS = 6000;
+let rouletteTimer = null;
+
+function settleRoulette(force = false) {
   const r = state.roulette;
-  if (!r || r.appliedAt || Date.now() - r.at <= 15000) return false;
+  if (!r || r.appliedAt) return false;
+  if (!force && Date.now() - r.at <= 15000) return false;
   const team = state.teams.find((item) => item.id === r.teamId);
   if (team) {
     if (r.outcome === "double") team.balance += r.amount;
@@ -383,24 +387,30 @@ function applyAction(action) {
         const roll = Math.random();
         const outcome = roll < 0.3 ? "double" : roll < 0.8 ? "burn" : "gift";
         state.roulette = { teamId: team.id, teamName: team.name, teamColor: team.color, amount: action.amount, outcome, at: Date.now(), appliedAt: null };
+        clearTimeout(rouletteTimer);
+        rouletteTimer = setTimeout(() => {
+          if (settleRoulette(true)) {
+            const outcomeText = state.roulette.outcome === "double"
+              ? `удвоение +${state.roulette.amount} КР`
+              : state.roulette.outcome === "burn"
+                ? `ставка сгорела −${state.roulette.amount} КР`
+                : "персональный подарок";
+            state.log.unshift(`Рулетка · ${state.roulette.teamName}: ставка ${state.roulette.amount} КР → ${outcomeText}`);
+            saveState();
+            broadcast();
+          }
+        }, ROULETTE_SPIN_MS);
         break;
       }
       case "roulette-apply": {
-        const r = state.roulette;
-        if (!r) throw new Error("Нет активного броска рулетки");
-        if (!r.appliedAt) {
-          const team = state.teams.find((item) => item.id === r.teamId);
-          if (team) {
-            if (r.outcome === "double") team.balance += r.amount;
-            if (r.outcome === "burn") team.balance -= r.amount;
-          }
-          r.appliedAt = Date.now();
-          const outcomeText = r.outcome === "double"
-            ? `удвоение +${r.amount} КР`
-            : r.outcome === "burn"
-              ? `ставка сгорела −${r.amount} КР`
+        if (!state.roulette) throw new Error("Нет активного броска рулетки");
+        if (settleRoulette(true)) {
+          const outcomeText = state.roulette.outcome === "double"
+            ? `удвоение +${state.roulette.amount} КР`
+            : state.roulette.outcome === "burn"
+              ? `ставка сгорела −${state.roulette.amount} КР`
               : "персональный подарок";
-          state.log.unshift(`Рулетка · ${r.teamName}: ставка ${r.amount} КР → ${outcomeText}`);
+          state.log.unshift(`Рулетка · ${state.roulette.teamName}: ставка ${state.roulette.amount} КР → ${outcomeText}`);
         }
         break;
       }
