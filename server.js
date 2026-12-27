@@ -15,7 +15,7 @@ const teams = [
 ];
 const tasks = [
   {
-    id: "boxes", number: 1, kicker: "Испытание №1 · выбор капитанов",
+    id: "boxes", number: 1, kicker: "Испытание 1 · выбор капитанов",
     title: "Обмен подарками",
     slides: [
       {
@@ -48,7 +48,7 @@ const tasks = [
     hostNotes: "Содержимое видят только командиры. Объявляйте результат вслух после выбора. Открытие коробок — кнопками на пульте.",
   },
   {
-    id: "code", number: 2, kicker: "Испытание №2 · командная головоломка",
+    id: "code", number: 2, kicker: "Испытание 2 · командная головоломка",
     title: "Код доступа",
     slides: [
       {
@@ -78,7 +78,7 @@ const tasks = [
     hostNotes: "Начисление по местам: 1-е +100 000, 2-е +75 000, 3-е +50 000, 4-е −50 000 КР.",
   },
   {
-    id: "last-step", number: 3, kicker: "Испытание №3 · стратегия",
+    id: "last-step", number: 3, kicker: "Испытание 3 · стратегия",
     title: "Последний шаг",
     slides: [
       {
@@ -102,7 +102,7 @@ const tasks = [
     hostNotes: "Магазин этого испытания: иммунитет от шага назад — 100 000; шаг назад сопернику — 65 000; случайная команда возвращается на старт — 250 000 КР.",
   },
   {
-    id: "auction", number: 4, kicker: "Испытание №4 · открытый торг",
+    id: "auction", number: 4, kicker: "Испытание 4 · открытый торг",
     title: "Аукцион подарков",
     slides: [
       {
@@ -135,7 +135,7 @@ const tasks = [
     hostNotes: "Стандартный перерыв — 10 минут. «Музло» можно продать только одной команде.",
   },
   {
-    id: "music", number: 5, kicker: "Испытание №5 · музыка и кино",
+    id: "music", number: 5, kicker: "Испытание 5 · музыка и кино",
     title: "Музыкальная биржа",
     slides: [
       {
@@ -155,7 +155,7 @@ const tasks = [
     hostNotes: "Ставки и выигрыши вносятся вручную через корректировку баланса команды.",
   },
   {
-    id: "envelope", number: 6, kicker: "Испытание №6 · закрытые конверты",
+    id: "envelope", number: 6, kicker: "Испытание 6 · закрытые конверты",
     title: "Тайное предложение",
     slides: [
       {
@@ -178,7 +178,7 @@ const tasks = [
     hostNotes: "Ставка списывается при открытии конверта. Пример лёгкого задания — «Новогодний счёт»: посчитать букву «о» в предложении (2 минуты, ответ 7). Пример сложного: расшифровать числа в буквы по алфавиту и прочитать слово задом наперёд.",
   },
   {
-    id: "bag", number: 7, kicker: "Испытание №7 · риск-аукцион",
+    id: "bag", number: 7, kicker: "Испытание 7 · риск-аукцион",
     title: "Кот в мешке",
     slides: [
       {
@@ -257,6 +257,7 @@ function defaultState() {
     shopItems: storeByTask.boxes,
     openedBoxes: [],
     boxOutcomes: {},
+    roulette: null,
     log: [],
   };
 }
@@ -344,6 +345,7 @@ function applyAction(action) {
         if (!tasks.some((task) => task.id === action.taskId)) throw new Error("Испытание не найдено");
         state.activeTask = action.taskId;
         state.slide = 0;
+        state.roulette = null;
         state.shopItems = storeByTask[action.taskId];
         state.shopOpen = true;
         break;
@@ -352,8 +354,38 @@ function applyAction(action) {
         const next = state.slide + action.delta;
         if (!task || next < 0 || next >= task.slides.length) throw new Error("Дальше слайдов нет");
         state.slide = next;
+        state.roulette = null;
         break;
       }
+      case "roulette": {
+        if (state.activeTask !== "bag") throw new Error("Рулетка доступна в испытании «Кот в мешке»");
+        const team = getTeam(action.teamId);
+        if (!Number.isSafeInteger(action.amount) || action.amount <= 0) throw new Error("Укажите ставку");
+        if (action.amount > 200000) throw new Error("С собой можно взять до 200 000 КР");
+        if (team.balance < action.amount) throw new Error("На балансе команды недостаточно КР");
+        const roll = Math.random();
+        let outcome;
+        if (roll < 0.3) {
+          outcome = "double";
+          team.balance += action.amount;
+        } else if (roll < 0.8) {
+          outcome = "burn";
+          team.balance -= action.amount;
+        } else {
+          outcome = "gift";
+        }
+        state.roulette = { teamId: team.id, teamName: team.name, teamColor: team.color, amount: action.amount, outcome };
+        const outcomeText = outcome === "double"
+          ? `удвоение +${action.amount} КР`
+          : outcome === "burn"
+            ? `ставка сгорела −${action.amount} КР`
+            : "персональный подарок";
+        state.log.unshift(`Рулетка · ${team.name}: ставка ${action.amount} КР → ${outcomeText}`);
+        break;
+      }
+      case "roulette-hide":
+        state.roulette = null;
+        break;
       case "toggle-shop":
         state.shopOpen = !state.shopOpen;
         break;

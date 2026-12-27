@@ -71,7 +71,7 @@ h1, h2, p { margin-top: 0; }
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 12px;
   min-width: 0;
   padding: clamp(10px, 1.6vh, 20px) clamp(14px, 1.5vw, 24px);
@@ -94,8 +94,7 @@ h1, h2, p { margin-top: 0; }
   letter-spacing: .04em;
   box-shadow: 0 3px 10px rgba(3, 8, 18, .35);
 }
-.tile-name { min-width: 0; font-size: clamp(15px, 1.5vw, 24px); font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile-balance { font: 700 clamp(17px, 1.9vw, 30px) var(--mono); letter-spacing: -.03em; white-space: nowrap; }
+.tile-balance { font: 700 clamp(19px, 2.1vw, 34px) var(--mono); letter-spacing: -.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .screen-panels { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(250px, 1fr); gap: clamp(12px, 1.6vw, 22px); min-height: 0; }
 .screen-panels.panels-single { grid-template-columns: minmax(0, 1fr); }
@@ -170,9 +169,13 @@ h1 em { color: var(--ice); font-style: normal; text-shadow: 0 0 26px rgba(159, 2
 .quick-actions { display: flex; gap: 5px; }
 .quick-actions button { padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-soft); font: 10px var(--mono); }
 .field-label { display: block; margin: 16px 0 7px; color: var(--muted); font: 10px var(--mono); letter-spacing: .04em; }
+.keypad-display { margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: #0e1830; color: var(--gold); font: 700 20px var(--mono); text-align: center; font-variant-numeric: tabular-nums; }
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.keypad-key { min-height: 44px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-solid); color: var(--text); font: 700 16px var(--mono); touch-action: manipulation; }
+.keypad-key:active { background: var(--panel-soft); border-color: rgba(159, 216, 255, .5); }
 .amount-row { display: flex; gap: 6px; }
-.amount-row input { width: 100px; min-width: 0; padding: 0 9px; border: 1px solid var(--line); border-radius: 9px; background: #0e1830; color: var(--text); font: 12px var(--mono); }
-.amount-row .button { padding: 0 10px; font-size: 10px; }
+.amount-row .button { flex: 1; min-height: 44px; padding: 0 10px; font-size: 11px; }
+.select-team b, .store-item strong, .tile-balance, .host-counter strong { font-variant-numeric: tabular-nums; }
 .award-actions { flex-wrap: wrap; margin-top: 14px; }
 .award-actions .field-label { flex-basis: 100%; margin: 2px 0; }
 .award-actions button { padding: 8px; }
@@ -188,6 +191,34 @@ h1 em { color: var(--ice); font-style: normal; text-shadow: 0 0 26px rgba(159, 2
 .store-item small { color: var(--muted); font-size: 9px; }
 .store-item strong { color: var(--gold); font: 10px var(--mono); white-space: nowrap; }
 .box-control, .special-award, .auction-note { margin-top: 19px; padding-top: 4px; }
+.roulette-control { margin-top: 19px; display: grid; gap: 10px; }
+.roulette-result { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-solid); font-size: 12px; }
+.roulette-result .text-button { justify-self: start; }
+.roulette-banner {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(18px, 4vh, 40px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: clamp(14px, 2.2vh, 22px) clamp(22px, 2.6vw, 40px);
+  border-radius: 20px;
+  border: 2px solid var(--team);
+  background: rgba(8, 14, 26, .92);
+  box-shadow: 0 20px 60px rgba(3, 8, 18, .7), 0 0 34px color-mix(in srgb, var(--team) 45%, transparent);
+  animation: roulette-pop .35s ease-out;
+  z-index: 10;
+}
+.roulette-banner .roulette-team { color: var(--team); font: 700 clamp(13px, 1.3vw, 18px) var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.roulette-banner strong { font-size: clamp(20px, 2.4vw, 36px); letter-spacing: -.02em; }
+.roulette-double strong { color: #7fe3b1; }
+.roulette-burn strong { color: #f0917e; }
+.roulette-gift strong { color: var(--gold); }
+@keyframes roulette-pop {
+  from { opacity: 0; transform: translateX(-50%) translateY(24px) scale(.94); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
 .box-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
 .box-button { display: grid; min-height: 70px; align-content: center; gap: 6px; padding: 8px; border: 1px solid rgba(242, 200, 121, .32); border-radius: 10px; background: rgba(242, 200, 121, .07); color: var(--text); font-size: 10px; }
 .box-button span { color: var(--gold); font: 12px var(--mono); }
@@ -246,7 +277,7 @@ h1 em { color: var(--ice); font-style: normal; text-shadow: 0 0 26px rgba(159, 2
   .connection { max-width: 96px; line-height: 1.5; }
   .mode-link { font-size: 9px; }
   .teams-row { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .team-tile { flex-direction: column; align-items: start; gap: 4px; }
+  .team-tile { gap: 4px; }
   .task-card h2 { font-size: 30px; }
   .task-image { float: none; display: block; width: 100%; max-height: 190px; margin: 14px 0 0; }
   .host-welcome { flex-direction: column; }
@@ -254,7 +285,6 @@ h1 em { color: var(--ice); font-style: normal; text-shadow: 0 0 26px rgba(159, 2
   .host-side { grid-template-columns: 1fr; }
   .control-card { padding: 17px; }
   .amount-row { flex-wrap: wrap; }
-  .amount-row input { flex: 1 1 100%; height: 40px; }
-  .amount-row .button { flex: 1; }
+  .amount-row .button { flex: 1 1 100%; }
   .box-buttons { grid-template-columns: repeat(2, 1fr); }
 }

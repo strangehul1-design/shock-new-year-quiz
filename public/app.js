@@ -76,7 +76,7 @@ function slideShopItems() {
 }
 
 function taskLabel(task) {
-  return task.number ? `Испытание №${task.number} · ${task.title}` : task.title;
+  return task.number ? `Испытание ${task.number} · ${task.title}` : task.title;
 }
 
 function taskMarkup(task, host = false) {
@@ -101,10 +101,13 @@ function taskMarkup(task, host = false) {
           <strong class="answer-code">Код: ${escapeHtml(task.answerCode)}</strong>` : ""}
       </section>`
     : "";
-  return `<div class="task-heading">
+  const heading = host
+    ? `<div class="task-heading">
     <span class="eyebrow">${escapeHtml(task.kicker)}</span>
     ${task.number ? `<span class="task-number">Слайд ${task.number}.${state.slide}</span>` : ""}
-  </div>
+  </div>`
+    : "";
+  return `${heading}
   ${image}
   <h2>${escapeHtml(task.title)}</h2>
   ${details}
@@ -127,6 +130,20 @@ function header() {
   </header>`;
 }
 
+function rouletteBanner() {
+  const r = state.roulette;
+  if (!r || state.activeTask !== "bag") return "";
+  const text = r.outcome === "double"
+    ? `Ставка удвоена · +${money(r.amount)}`
+    : r.outcome === "burn"
+      ? `Ставка сгорела · −${money(r.amount)}`
+      : "Персональный подарок!";
+  return `<div class="roulette-banner roulette-${r.outcome}" style="--team:${r.teamColor}">
+    <span class="roulette-team">${escapeHtml(r.teamName)}</span>
+    <strong>${escapeHtml(text)}</strong>
+  </div>`;
+}
+
 function renderScreen() {
   const task = activeTask();
   const leaders = leaderIds();
@@ -141,7 +158,6 @@ function renderScreen() {
     <main class="screen-layout">
       <section class="teams-row">
         ${state.teams.map((team) => `<article class="team-tile ${leaders.includes(team.id) ? "team-leader" : ""}" style="--team:${team.color}">
-          <span class="tile-name">${escapeHtml(team.name)}</span>
           <strong class="tile-balance">${money(team.balance)}</strong>
         </article>`).join("")}
       </section>
@@ -152,6 +168,7 @@ function renderScreen() {
           <div class="shop-list">${shop}</div>
         </aside>` : ""}
       </section>
+      ${rouletteBanner()}
     </main>`;
 }
 
@@ -169,12 +186,14 @@ function hostTeamControls(task) {
         <button data-action="balance" data-team="${team.id}" data-amount="25000" aria-label="Начислить 25 тысяч">+25k</button>
       </div>
     </div>`).join("")}</div>
-    <label class="field-label" for="custom-amount">Точная корректировка для ${escapeHtml(selected.name)}</label>
-    <div class="amount-row"><input id="custom-amount" type="number" min="1" step="5000" value="${customAmount}">
+    <label class="field-label">Точная корректировка для ${escapeHtml(selected.name)}</label>
+    <div class="keypad-display">${money(customAmount)}</div>
+    <div class="keypad">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "back"].map((key) => `<button class="keypad-key" data-action="keypad" data-key="${key}">${key === "back" ? "⌫" : key}</button>`).join("")}</div>
+    <div class="amount-row">
       <button class="button button-outline" data-action="custom-balance" data-sign="1">Начислить</button>
       <button class="button button-quiet" data-action="custom-balance" data-sign="-1">Списать</button></div>
     ${task.id === "code" ? `<div class="quick-actions award-actions">
-      <span class="field-label">Награды испытания №2</span>
+      <span class="field-label">Награды испытания 2</span>
       ${[100000, 75000, 50000, -50000].map((amount, index) => `<button data-action="award" data-team="${selected.id}" data-amount="${amount}">${index === 3 ? "−" : "+"}${money(Math.abs(amount))} · ${index === 3 ? "4-е" : `${index + 1}-е`}</button>`).join("")}
     </div>` : ""}
   </section>`;
@@ -200,7 +219,7 @@ function hostTaskControl(task) {
         <span>0${box}</span>${state.openedBoxes.includes(box) ? escapeHtml(state.boxOutcomes[box]) : "Открыть"}
       </button>`).join("")}</div></div>`;
   } else if (task.id === "last-step") {
-    extra = `<div class="special-award"><span class="field-label">Победитель испытания №3</span>
+    extra = `<div class="special-award"><span class="field-label">Победитель испытания 3</span>
       <button class="button button-gold" data-action="award" data-team="${selectedTeam}" data-amount="105000">Начислить +105 000 КР команде ${escapeHtml((state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name)}</button>
     </div>`;
   } else if (task.id === "auction") {
@@ -209,8 +228,15 @@ function hostTaskControl(task) {
     extra = `<div class="special-award"><span class="field-label">Награда за открытый конверт (ставку спишите корректировкой баланса)</span>
       <div class="quick-actions">${[[50000, "Лёгкий"], [150000, "Средний"], [250000, "Сложный"]].map(([amount, label]) => `<button data-action="award" data-team="${selectedTeam}" data-amount="${amount}">+${money(amount)} · ${label}</button>`).join("")}</div></div>`;
   } else if (task.id === "bag") {
-    extra = `<div class="special-award"><span class="field-label">Входной билет испытания №7</span>
-      <button class="button button-quiet" data-action="balance" data-team="${selectedTeam}" data-amount="-50000">Списать −50 000 КР с команды ${escapeHtml((state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name)}</button>
+    const r = state.roulette;
+    const rName = (state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name;
+    extra = `<div class="special-award"><span class="field-label">Входной билет испытания 7</span>
+      <button class="button button-quiet" data-action="balance" data-team="${selectedTeam}" data-amount="-50000">Списать −50 000 КР с команды ${escapeHtml(rName)}</button>
+    </div>
+    <div class="roulette-control"><span class="field-label">Рулетка · ставка берётся из поля суммы (сейчас ${money(customAmount)}, максимум 200 000 КР)</span>
+      <button class="button button-gold" data-action="roulette" data-team="${selectedTeam}" data-amount="${customAmount}" ${customAmount <= 0 ? "disabled" : ""}>Крутить рулетку для ${escapeHtml(rName)}</button>
+      ${r ? `<div class="roulette-result roulette-${r.outcome}"><b>${escapeHtml(r.teamName)}</b> · ${r.outcome === "double" ? `удвоение +${money(r.amount)}` : r.outcome === "burn" ? `ставка сгорела −${money(r.amount)}` : "персональный подарок"}
+        <button class="text-button" data-action="roulette-hide">Скрыть с экрана</button></div>` : ""}
     </div>`;
   }
   const totalSlides = task.slides?.length || 1;
@@ -251,8 +277,6 @@ function renderHost() {
       </div>
       <footer class="host-footer">Изменения синхронизируются с экраном проектора автоматически · ${escapeHtml(location.host)}</footer>
     </main>`;
-  const input = document.querySelector("#custom-amount");
-  if (input) input.addEventListener("input", () => { customAmount = Number(input.value) || 0; });
 }
 
 function renderAuth(error = "") {
@@ -302,6 +326,14 @@ app.addEventListener("click", async (event) => {
   }
   if (action === "select-team") {
     selectedTeam = button.dataset.team;
+    render();
+    return;
+  }
+  if (action === "keypad") {
+    const key = button.dataset.key;
+    if (key === "back") customAmount = Math.floor(customAmount / 10);
+    else if (key === "00") customAmount = Math.min(99999999, customAmount * 100);
+    else customAmount = Math.min(99999999, customAmount * 10 + Number(key));
     render();
     return;
   }

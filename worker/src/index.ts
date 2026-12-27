@@ -43,6 +43,14 @@ type Timer = {
 	startedAt: number | null;
 };
 
+type RouletteResult = {
+	teamId: string;
+	teamName: string;
+	teamColor: string;
+	amount: number;
+	outcome: "double" | "burn" | "gift";
+};
+
 type GameState = {
 	teams: Team[];
 	playerCount: number;
@@ -54,13 +62,15 @@ type GameState = {
 	shopItems: ShopItem[];
 	openedBoxes: number[];
 	boxOutcomes: Record<string, string>;
+	roulette: RouletteResult | null;
 	log: string[];
 };
 
 type Action =
-	| { type: "timer-toggle" | "timer-reset" | "toggle-shop" | "game-reset" }
+	| { type: "timer-toggle" | "timer-reset" | "toggle-shop" | "game-reset" | "roulette-hide" }
 	| { type: "select-task"; taskId: string }
 	| { type: "slide"; delta: number }
+	| { type: "roulette"; teamId: string; amount: number }
 	| { type: "balance" | "award"; teamId: string; amount: number }
 	| { type: "buy"; teamId: string; itemId: string }
 	| { type: "open-box"; teamId: string; box: number };
@@ -87,7 +97,7 @@ const TASKS: Task[] = [
 	{
 		id: "boxes",
 		number: 1,
-		kicker: "Испытание №1 · выбор капитанов",
+		kicker: "Испытание 1 · выбор капитанов",
 		title: "Обмен подарками",
 		slides: [
 			{
@@ -122,7 +132,7 @@ const TASKS: Task[] = [
 	{
 		id: "code",
 		number: 2,
-		kicker: "Испытание №2 · командная головоломка",
+		kicker: "Испытание 2 · командная головоломка",
 		title: "Код доступа",
 		slides: [
 			{
@@ -152,7 +162,7 @@ const TASKS: Task[] = [
 	{
 		id: "last-step",
 		number: 3,
-		kicker: "Испытание №3 · стратегия",
+		kicker: "Испытание 3 · стратегия",
 		title: "Последний шаг",
 		slides: [
 			{
@@ -178,7 +188,7 @@ const TASKS: Task[] = [
 	{
 		id: "auction",
 		number: 4,
-		kicker: "Испытание №4 · открытый торг",
+		kicker: "Испытание 4 · открытый торг",
 		title: "Аукцион подарков",
 		slides: [
 			{
@@ -215,7 +225,7 @@ const TASKS: Task[] = [
 	{
 		id: "music",
 		number: 5,
-		kicker: "Испытание №5 · музыка и кино",
+		kicker: "Испытание 5 · музыка и кино",
 		title: "Музыкальная биржа",
 		slides: [
 			{
@@ -237,7 +247,7 @@ const TASKS: Task[] = [
 	{
 		id: "envelope",
 		number: 6,
-		kicker: "Испытание №6 · закрытые конверты",
+		kicker: "Испытание 6 · закрытые конверты",
 		title: "Тайное предложение",
 		slides: [
 			{
@@ -262,7 +272,7 @@ const TASKS: Task[] = [
 	{
 		id: "bag",
 		number: 7,
-		kicker: "Испытание №7 · риск-аукцион",
+		kicker: "Испытание 7 · риск-аукцион",
 		title: "Кот в мешке",
 		slides: [
 			{
@@ -336,6 +346,7 @@ function createInitialState(): GameState {
 		shopItems: STORE_BY_TASK.boxes,
 		openedBoxes: [],
 		boxOutcomes: {},
+		roulette: null,
 		log: [],
 	};
 }
@@ -409,6 +420,7 @@ export class GameRoom extends DurableObject<Env> {
 		state.tasks = TASKS;
 		state.shopItems = STORE_BY_TASK[state.activeTask] ?? [];
 		state.slide ??= 0;
+		state.roulette ??= null;
 		const slides = TASKS.find((task) => task.id === state.activeTask)?.slides ?? [];
 		state.slide = Math.min(Math.max(0, state.slide), Math.max(0, slides.length - 1));
 		return state;
@@ -486,6 +498,7 @@ export class GameRoom extends DurableObject<Env> {
 				if (!TASKS.some((task) => task.id === action.taskId)) throw new Error("Испытание не найдено");
 				state.activeTask = action.taskId;
 				state.slide = 0;
+				state.roulette = null;
 				state.shopItems = STORE_BY_TASK[action.taskId];
 				state.shopOpen = true;
 				break;
@@ -495,8 +508,45 @@ export class GameRoom extends DurableObject<Env> {
 				const next = state.slide + action.delta;
 				if (next < 0 || next >= task.slides.length) throw new Error("Дальше слайдов нет");
 				state.slide = next;
+				state.roulette = null;
 				break;
 			}
+			case "roulette": {
+				if (state.activeTask !== "bag") throw new Error("Рулетка доступна в испытании «Кот в мешке»");
+				const team = state.teams.find((item) => item.id === action.teamId);
+				if (!team) throw new Error("Команда не найдена");
+				if (!Number.isSafeInteger(action.amount) || action.amount <= 0) throw new Error("Укажите ставку");
+				if (action.amount > 200000) throw new Error("С собой можно взять до 200 000 КР");
+				if (team.balance < action.amount) throw new Error("На балансе команды недостаточно КР");
+				const roll = Math.random();
+				let outcome: RouletteResult["outcome"];
+				if (roll < 0.3) {
+					outcome = "double";
+					team.balance += action.amount;
+				} else if (roll < 0.8) {
+					outcome = "burn";
+					team.balance -= action.amount;
+				} else {
+					outcome = "gift";
+				}
+				state.roulette = {
+					teamId: team.id,
+					teamName: team.name,
+					teamColor: team.color,
+					amount: action.amount,
+					outcome,
+				};
+				const outcomeText = outcome === "double"
+					? `удвоение +${action.amount} КР`
+					: outcome === "burn"
+						? `ставка сгорела −${action.amount} КР`
+						: "персональный подарок";
+				state.log.unshift(`Рулетка · ${team.name}: ставка ${action.amount} КР → ${outcomeText}`);
+				break;
+			}
+			case "roulette-hide":
+				state.roulette = null;
+				break;
 			case "toggle-shop":
 				state.shopOpen = !state.shopOpen;
 				break;
@@ -649,6 +699,7 @@ function isAction(value: unknown): value is Action {
 		case "timer-reset":
 		case "toggle-shop":
 		case "game-reset":
+		case "roulette-hide":
 			return true;
 		case "select-task":
 			return "taskId" in value && typeof value.taskId === "string";
@@ -656,6 +707,12 @@ function isAction(value: unknown): value is Action {
 			return "delta" in value
 				&& typeof value.delta === "number"
 				&& (value.delta === 1 || value.delta === -1);
+		case "roulette":
+			return "teamId" in value
+				&& typeof value.teamId === "string"
+				&& "amount" in value
+				&& typeof value.amount === "number"
+				&& Number.isSafeInteger(value.amount);
 		case "balance":
 		case "award":
 			return "teamId" in value
