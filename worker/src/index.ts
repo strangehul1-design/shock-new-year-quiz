@@ -7,6 +7,8 @@ type ShopItem = {
 	name: string;
 	description: string;
 	price: number;
+	secret?: boolean;
+	left?: number | null;
 };
 
 type Team = {
@@ -25,6 +27,16 @@ type Slide = {
 	payouts?: { place: string; amount: string }[];
 	shop?: string[];
 	board?: boolean;
+	race?: boolean;
+	finale?: boolean;
+	letter?: LetterSlide;
+};
+
+type LetterSlide = {
+	teamId: string;
+	letter: string;
+	forbidden: string[];
+	examples: string[];
 };
 
 type MusicCell = {
@@ -33,14 +45,25 @@ type MusicCell = {
 	riddles?: string[];
 	answer?: string;
 	audio?: string;
+	audioStart?: number;
+	audioEnd?: number;
 	image?: string;
 	amount?: number;
+};
+
+type MusicBet = {
+	teamId: string;
+	teamName: string;
+	teamColor: string;
+	amount: number;
 };
 
 type MusicBoard = {
 	opened: number[];
 	active: number | null;
 	reveal: boolean;
+	playing: boolean;
+	bet: MusicBet | null;
 };
 
 type Task = {
@@ -81,21 +104,27 @@ type GameState = {
 	shopItems: ShopItem[];
 	openedBoxes: number[];
 	boxOutcomes: Record<string, string>;
+	boxOptions?: Record<string, string>;
 	roulette: RouletteResult | null;
 	music: MusicBoard;
 	musicCells?: MusicCell[];
+	race: Record<string, number>;
+	sprint: { running: boolean; startedAt: number | null };
+	stock: Record<string, number>;
 	log: string[];
 };
 
 type Action =
-		| { type: "timer-toggle" | "timer-reset" | "toggle-shop" | "game-reset" | "roulette-hide" | "roulette-apply" | "music-reveal" | "music-close" }
+		| { type: "timer-toggle" | "timer-reset" | "toggle-shop" | "game-reset" | "roulette-hide" | "roulette-apply" | "music-reveal" | "music-close" | "sprint-toggle" }
 	| { type: "select-task"; taskId: string }
 	| { type: "slide"; delta: number }
 	| { type: "roulette"; teamId: string; amount: number }
 	| { type: "balance" | "award"; teamId: string; amount: number }
 	| { type: "buy"; teamId: string; itemId: string }
 	| { type: "open-box"; teamId: string; box: number }
-	| { type: "music-open"; cell: number };
+	| { type: "music-open"; cell: number; teamId: string; amount: number }
+	| { type: "music-judge"; correct: boolean }
+	| { type: "race-move"; teamId: string; delta: number };
 
 type PrivateData = {
 	answers: string[];
@@ -124,15 +153,19 @@ const MUSIC_CELLS: MusicCell[] = [
 		riddles: ["Счастливая цифра", "Цвет снега", "Животное из популярной песни группы «Любэ»"],
 		answer: "Лариса Долина — «Три белых коня» (к/ф «Чародеи»)",
 		audio: "./music/song1.mp3",
+		audioStart: 39.919,
+		audioEnd: 106.153,
 	},
 	{ n: 2, kind: "movie", answer: "Умка", image: "./music/movie1.jpg" },
-	{ n: 3, kind: "bonus", amount: 100000 },
+	{ n: 3, kind: "bonus", amount: 30000 },
 	{
 		n: 4,
 		kind: "song",
 		riddles: ["Украшения колючей красавицы", "Огонёк, который задувают с желанием", "Громкий сюрприз с конфетти", "Тайник, который дед принёс летом"],
 		answer: "Инна Маликова и «Новые Самоцветы» — «Новогодние игрушки»",
 		audio: "./music/song2.mp3",
+		audioStart: 63.411,
+		audioEnd: 156.336,
 	},
 	{ n: 5, kind: "movie", answer: "Один дома", image: "./music/movie2.jpg" },
 	{
@@ -141,8 +174,10 @@ const MUSIC_CELLS: MusicCell[] = [
 		riddles: ["Одеяло с неба на все дворы", "Деревья, наряжаемые раз в год", "Бесплатный аттракцион от мороза", "Два бревна, летящие по снегу", "Карета, которую малыш везёт за верёвочку", "Головной убор с двусторонней акустикой"],
 		answer: "«Дилижанс» — «Новогодняя»",
 		audio: "./music/song3.mp3",
+		audioStart: 34.5,
+		audioEnd: 130.295,
 	},
-	{ n: 7, kind: "bonus", amount: 75000 },
+	{ n: 7, kind: "bonus", amount: 20000 },
 	{ n: 8, kind: "movie", answer: "Ирония судьбы, или С лёгким паром!", image: "./music/movie3.jpg" },
 	{
 		n: 9,
@@ -150,15 +185,19 @@ const MUSIC_CELLS: MusicCell[] = [
 		riddles: ["Праздник мандаринов и оливье", "Он не ползёт, а летит к нам", "Волшебство уже на пороге", "Желание из-под ёлки исполняется", "Вера в лучшее круглый год", "Гости подарили открытку без номинала"],
 		answer: "«Дискотека Авария» — «Новогодняя»",
 		audio: "./music/song4.mp3",
+		audioStart: 37.4,
+		audioEnd: 267.827,
 	},
 	{ n: 10, kind: "movie", answer: "Морозко", image: "./music/movie4.jpg" },
-	{ n: 11, kind: "bonus", amount: 50000 },
+	{ n: 11, kind: "bonus", amount: 40000 },
 	{
 		n: 12,
 		kind: "song",
 		riddles: ["Акушерка из тайги вместо роддома", "Пять лет на ровном месте без переездов", "Гардероб, которому не нужны ни дублёнка, ни сарафан", "Фигура, как у школьной указки, и цвет, как у кузнечика"],
 		answer: "«В лесу родилась ёлочка»",
 		audio: "./music/song5.mp3",
+		audioStart: 7.493,
+		audioEnd: 84.978,
 	},
 	{ n: 13, kind: "movie", answer: "Щелкунчик", image: "./music/movie5.jpg" },
 	{
@@ -167,8 +206,10 @@ const MUSIC_CELLS: MusicCell[] = [
 		riddles: ["Три слога веселья", "Снежная особа цвета первого снега", "Визит без звонка — просто открылась дверь", "Дворник снежного царства вышла на работу"],
 		answer: "София Ротару — «Белая зима»",
 		audio: "./music/song6.mp3",
+		audioStart: 44.9,
+		audioEnd: 152.629,
 	},
-	{ n: 15, kind: "bonus", amount: 150000 },
+	{ n: 15, kind: "bonus", amount: 50000 },
 	{ n: 16, kind: "movie", answer: "Снежная королева", image: "./music/movie6.jpg" },
 	{
 		n: 17,
@@ -176,6 +217,8 @@ const MUSIC_CELLS: MusicCell[] = [
 		riddles: ["Где-то далеко, где даже летом минус тридцать", "Косолапые тяжеловесы качают планету, как кровать для малыша", "Мимо проплывают эпохи, как айсберги в океане", "Водные просторы дремлют под бронёй изо льда", "Снова качают — и наш шар с нами вместе крутится"],
 		answer: "Аида Ведищева — «Песенка о медведях»",
 		audio: "./music/song7.mp3",
+		audioStart: 5.118,
+		audioEnd: 155.256,
 	},
 	{ n: 18, kind: "movie", answer: "Гринч — похититель Рождества", image: "./music/movie7.jpg" },
 	{
@@ -184,6 +227,8 @@ const MUSIC_CELLS: MusicCell[] = [
 		riddles: ["Столько пальцев на одной руке и минут на перерыв", "Звон, который куранты подарят на пороге праздника", "Столько же пальцев — и снова минут", "Тех, кто дулся друг на друга, снова сделают одной командой"],
 		answer: "Людмила Гурченко — «Пять минут» (к/ф «Карнавальная ночь»)",
 		audio: "./music/song8.mp3",
+		audioStart: 20.584,
+		audioEnd: 176.704,
 	},
 	{ n: 20, kind: "movie", answer: "Зима в Простоквашино", image: "./music/movie8.jpg" },
 	{
@@ -192,15 +237,19 @@ const MUSIC_CELLS: MusicCell[] = [
 		riddles: ["Зима взвыла серебряным свистом", "Ливень отбивает дробь, упругий, как струна", "Звёзды кружат в хороводе вокруг полюса", "Улицы шумят, как пчелиные ульи", "Люди как люди — а видят только спины", "Все идут своей дорогой, не оборачиваясь", "Часть из них исчезает из жизни навсегда", "И потом уже никакие поиски не помогут"],
 		answer: "Нина Бродская — «Звенит январская вьюга» (к/ф «Иван Васильевич меняет профессию»)",
 		audio: "./music/song9.mp3",
+		audioStart: 34.832,
+		audioEnd: 117.641,
 	},
 	{ n: 22, kind: "movie", answer: "Чебурашка. История новогоднего чуда", image: "./music/movie9.jpg" },
-	{ n: 23, kind: "bonus", amount: 200000 },
+	{ n: 23, kind: "bonus", amount: 30000 },
 	{
 		n: 24,
 		kind: "song",
 		riddles: ["Нам ни жарко, ни холодно, ни страшно", "Что делаем, даже когда дрожим", "Зубастый ночной хищник", "Птица, которая охотится в темноте", "Работа уже назначена, не отмазаться", "Самое страшное время суток", "Трава с магической репутацией, которую скашиваем с припевом"],
 		answer: "Юрий Никулин — «Песня про зайцев» (к/ф «Бриллиантовая рука»)",
 		audio: "./music/song10.mp3",
+		audioStart: 32.625,
+		audioEnd: 131.096,
 	},
 	{ n: 25, kind: "movie", answer: "Серебряные коньки", image: "./music/movie10.jpg" },
 ];
@@ -287,15 +336,24 @@ const TASKS: Task[] = [
 				],
 			},
 			{
-				description: "Этап идёт: выбирайте, кого не пустить вперёд, и не забывайте про магазин — он может решить исход гонки.",
-				rules: [
-					"Все невыбранные фишки идут вперёд на одну клетку.",
-					"Победитель получает +105 000 КР.",
-				],
+				race: true,
 				shop: ["immunity", "back-step", "reset-joker"],
 			},
 		],
 		hostNotes: "Магазин: иммунитет — 100 000; шаг назад сопернику — 65 000; случайная команда на старт — 250 000 КР.",
+	},
+	{
+		id: "break",
+		number: null,
+		kicker: "Пауза между испытаниями",
+		title: "Перерыв",
+		slides: [
+			{
+				description: "Передышка и большой магазин: тратьте КР на преимущества перед финальными испытаниями. Следите за остатком товаров!",
+				shop: ["insurance", "spy-next", "sabotage", "lure", "golden-ticket", "music-slot", "hidden-lot", "mini-game"],
+			},
+		],
+		hostNotes: "Стандартный перерыв — 10 минут. «Скрытый лот» — позор ведущих: поют песню и танцуют. «Супер мини игра» — «Кенгуру», игра для всех. Игроки не видят их описаний.",
 	},
 	{
 		id: "auction",
@@ -316,23 +374,9 @@ const TASKS: Task[] = [
 				description: "Торг идёт! Выкупайте лоты других команд и следите за призами ведущего.",
 				image: "./sale.jpeg",
 				rules: ["После аукциона игроков ведущий выставляет свои призы."],
-				shop: ["golden-ticket", "insurance", "music-slot"],
 			},
 		],
 		hostNotes: "В черновике как идеи лотов ведущих указаны крем, печенье и «сиксевен». Цены пока не заданы.",
-	},
-	{
-		id: "break",
-		number: null,
-		kicker: "Пауза между испытаниями",
-		title: "Перерыв",
-		slides: [
-			{
-				description: "Короткая передышка. Подкрепитесь, обсудите стратегию — а команда, купившая «Музло», выбирает песню на этот перерыв.",
-				shop: ["music-slot"],
-			},
-		],
-		hostNotes: "Стандартный перерыв — 10 минут. «Музло» можно продать только одной команде.",
 	},
 	{
 		id: "music",
@@ -351,10 +395,9 @@ const TASKS: Task[] = [
 			},
 			{
 				board: true,
-				shop: ["music-slot", "spy-next", "sabotage"],
 			},
 		],
-		hostNotes: "Открывайте клетки кнопками на пульте: фрагмент играет на экране, ответ виден только вам — жмите «Показать ответ», когда команда ответит. Выигрыш (ставка ×1,5) и сгоревшую ставку вносите корректировкой баланса. Бонусные клетки: +100 000, +75 000, +50 000, +150 000, +200 000 КР.",
+		hostNotes: "Выберите команду, наберите ставку и нажмите клетку — ставка сгорает сразу. Ответ виден только вам; когда команда ответит, жмите «Показать ответ» — на экране заиграет песня с нужного момента. Затем «Верно» (+ставка ×1,5) или «Неверно» — начисление автоматическое. Бонусные клетки: +30 000, +20 000, +40 000, +50 000, +30 000 КР.",
 	},
 	{
 		id: "envelope",
@@ -405,7 +448,85 @@ const TASKS: Task[] = [
 		],
 		hostNotes: "Входной билет 50 000 КР списывается с команды перед стартом. Приз третьего раунда — например, пицца.",
 	},
+	{
+		id: "letters",
+		number: 8,
+		kicker: "Испытание 8 · словесный спринт",
+		title: "Битва букв",
+		slides: [
+			{
+				description: "Каждая команда по очереди за 10 секунд называет новогодние и зимние слова на свою букву. Каждое слово приносит +35 000 КР.",
+				rules: [
+					"10 секунд на команду.",
+					"Только новогодние и зимние слова на свою букву.",
+					"Запретные слова называть нельзя — иначе ответ не засчитывается.",
+					"За каждое названное слово +35 000 КР.",
+					"Балансы команд на этом испытании скрыты.",
+				],
+			},
+			{
+				letter: {
+					teamId: "team-1",
+					letter: "С",
+					forbidden: ["Снег", "Снеговик"],
+					examples: ["Салат", "Свеча", "Серпантин", "Сюрприз", "Сани", "Селёдка под шубой", "Сапог для подарков", "Сказка"],
+				},
+			},
+			{
+				letter: {
+					teamId: "team-2",
+					letter: "П",
+					forbidden: ["Подарок", "Праздник"],
+					examples: ["Петарды", "Просекко", "Пряник", "Повар", "Письмо Деду Морозу", "Полночь", "Плед", "Проводы"],
+				},
+			},
+			{
+				letter: {
+					teamId: "team-3",
+					letter: "К",
+					forbidden: ["Конфеты", "Куранты"],
+					examples: ["Карамель", "Колпак", "Камин", "Карнавал", "Каникулы", "Кутерьма", "Коньяк", "Кот — символ года"],
+				},
+			},
+			{
+				letter: {
+					teamId: "team-4",
+					letter: "Г",
+					forbidden: ["Гирлянда", "Гости"],
+					examples: ["Глинтвейн", "Гусь", "Гороскоп", "Гном", "Гадание", "Градус", "Галстук для корпоратива"],
+				},
+			},
+		],
+		hostNotes: "Жмите «Старт 10 секунд», затем вводите число засчитанных слов — начисление идёт команде текущего слайда. Примеры слов показаны только вам.",
+	},
+	{
+		id: "finale",
+		number: 9,
+		kicker: "Финал · итоги вечера",
+		title: "Победители",
+		slides: [
+			{
+				finale: true,
+			},
+		],
+		hostNotes: "Открывайте слайд — на экране салют и итоговая таблица. Балансы снова видны.",
+	},
 ];
+
+const RACE_FINISH = 6;
+const SPRINT_SECONDS = 10;
+const LETTER_REWARD = 35000;
+
+const ITEM_STOCK: Record<string, number> = {
+	"insurance": 1,
+	"spy-next": 2,
+	"sabotage": 2,
+	"lure": 2,
+	"golden-ticket": 1,
+	"music-slot": 4,
+	"hidden-lot": 1,
+	"mini-game": 1,
+};
 
 const STORE_BY_TASK: Record<string, ShopItem[]> = {
 	boxes: [
@@ -421,15 +542,18 @@ const STORE_BY_TASK: Record<string, ShopItem[]> = {
 	"last-step": [
 		{ id: "immunity", name: "Иммунитет", description: "Защита от шага назад на один ход", price: 100000 },
 		{ id: "back-step", name: "Шаг назад сопернику", description: "Сдвинуть фишку соперника", price: 65000 },
-		{ id: "reset-joker", name: "Джокер", description: "Случайная команда возвращается на старт", price: 250000 },
+		{ id: "reset-joker", name: "Джокер", description: "Случайная команда возвращается на старт", price: 150000 },
 	],
-	auction: [
-		{ id: "golden-ticket", name: "Золотой билет", description: "Гарантированный персональный подарок одному участнику", price: 190000 },
-		{ id: "insurance", name: "Страховка", description: "Отменяет одну потерю баланса", price: 70000 },
-		{ id: "music-slot", name: "Музло", description: "Своя песня на время перерыва", price: 50000 },
-	],
+	auction: [],
 	break: [
-		{ id: "music-slot", name: "Музло", description: "Своя песня на время перерыва", price: 50000 },
+		{ id: "insurance", name: "Страховка", description: "Отменяет одну потерю баланса", price: 70000 },
+		{ id: "spy-next", name: "Шпионаж", description: "Узнать часть информации о следующем задании", price: 95000 },
+		{ id: "sabotage", name: "Саботаж", description: "Соперник зарабатывает вдвое меньше чем мог бы (случайно, 1 раунд)", price: 130000 },
+		{ id: "lure", name: "Переманивание", description: "Заставить соперника отказаться от только что полученной покупки", price: 150000 },
+		{ id: "golden-ticket", name: "Золотой билет", description: "Гарантированный персональный подарок (для одного участника)", price: 170000 },
+		{ id: "music-slot", name: "Музыка", description: "Поставить свою песню на время перерыва", price: 50000 },
+		{ id: "hidden-lot", name: "Скрытый лот", description: "Позор ведущих: поют песню и танцуют", price: 250000, secret: true },
+		{ id: "mini-game", name: "Супер мини игра", description: "«Кенгуру» — игра для всех", price: 65000, secret: true },
 	],
 	music: [
 		{ id: "music-slot", name: "Музло", description: "Своя песня на время перерыва", price: 50000 },
@@ -459,7 +583,10 @@ function createInitialState(): GameState {
 		openedBoxes: [],
 		boxOutcomes: {},
 		roulette: null,
-		music: { opened: [], active: null, reveal: false },
+		music: { opened: [], active: null, reveal: false, playing: false, bet: null },
+		race: Object.fromEntries(INITIAL_TEAMS.map((team) => [team.id, 0])),
+		sprint: { running: false, startedAt: null },
+		stock: { ...ITEM_STOCK },
 		log: [],
 	};
 }
@@ -533,7 +660,20 @@ export class GameRoom extends DurableObject<Env> {
 		state.shopItems = STORE_BY_TASK[state.activeTask] ?? [];
 		state.slide ??= 0;
 		state.roulette ??= null;
-		state.music ??= { opened: [], active: null, reveal: false };
+		const music = (state.music ?? {}) as Partial<MusicBoard>;
+		state.music = {
+			opened: music.opened ?? [],
+			active: music.active ?? null,
+			reveal: music.reveal ?? false,
+			playing: music.playing ?? false,
+			bet: music.bet ?? null,
+		};
+		state.race ??= Object.fromEntries(INITIAL_TEAMS.map((team) => [team.id, 0]));
+		state.sprint ??= { running: false, startedAt: null };
+		state.stock ??= { ...ITEM_STOCK };
+		for (const [itemId, limit] of Object.entries(ITEM_STOCK)) {
+			state.stock[itemId] ??= limit;
+		}
 		if (state.roulette && !state.roulette.appliedAt && Date.now() - state.roulette.at > 15000) {
 			this.applyRoulette(state);
 			this.writeState(state);
@@ -568,7 +708,15 @@ export class GameRoom extends DurableObject<Env> {
 			timer: { ...state.timer, remaining },
 			openedBoxes: view === "host" ? state.openedBoxes : [],
 			boxOutcomes: view === "host" ? state.boxOutcomes : {},
+			boxOptions: view === "host" ? privateData?.boxOutcomes : undefined,
 			log: view === "host" ? state.log : [],
+			shopItems: state.shopItems.map((item) => {
+				const left = item.id in ITEM_STOCK ? (state.stock[item.id] ?? ITEM_STOCK[item.id]) : null;
+				const masked = item.secret && view !== "host"
+					? { ...item, description: "Сюрприз — содержимое узнаете после покупки" }
+					: item;
+				return { ...masked, left };
+			}),
 			roulette: state.roulette && view === "screen" && !state.roulette.appliedAt
 				? { ...state.roulette, outcome: null } as unknown as RouletteResult
 				: state.roulette,
@@ -651,7 +799,8 @@ export class GameRoom extends DurableObject<Env> {
 				state.activeTask = action.taskId;
 				state.slide = 0;
 				state.roulette = null;
-				state.shopItems = STORE_BY_TASK[action.taskId];
+				state.sprint = { running: false, startedAt: null };
+				state.shopItems = STORE_BY_TASK[action.taskId] ?? [];
 				state.shopOpen = true;
 				break;
 			case "slide": {
@@ -661,6 +810,7 @@ export class GameRoom extends DurableObject<Env> {
 				if (next < 0 || next >= task.slides.length) throw new Error("Дальше слайдов нет");
 				state.slide = next;
 				state.roulette = null;
+				state.sprint = { running: false, startedAt: null };
 				break;
 			}
 			case "roulette": {
@@ -716,8 +866,15 @@ export class GameRoom extends DurableObject<Env> {
 					throw new Error("Покупка недоступна на этом слайде");
 				}
 				if (!state.shopOpen) throw new Error("Сначала откройте магазин на экране");
+				if (item.id in ITEM_STOCK) {
+					const left = state.stock[item.id] ?? ITEM_STOCK[item.id];
+					if (left <= 0) throw new Error("Товар распродан");
+				}
 				if (team.balance < item.price) throw new Error("На балансе команды недостаточно КР");
 				team.balance -= item.price;
+				if (item.id in ITEM_STOCK) {
+					state.stock[item.id] = (state.stock[item.id] ?? ITEM_STOCK[item.id]) - 1;
+				}
 				state.log.unshift(`${team.name} купила: ${item.name} (−${item.price} КР)`);
 				break;
 			}
@@ -741,23 +898,73 @@ export class GameRoom extends DurableObject<Env> {
 			case "music-open": {
 				if (state.activeTask !== "music") throw new Error("Поле доступно в испытании «Музыкальная биржа»");
 				const cell = MUSIC_CELLS.find((item) => item.n === action.cell);
+				const team = state.teams.find((item) => item.id === action.teamId);
 				if (!cell) throw new Error("Клетка не найдена");
+				if (!team) throw new Error("Команда не найдена");
 				if (state.music.opened.includes(cell.n)) throw new Error("Эта клетка уже открыта");
 				if (state.music.active !== null) throw new Error("Сначала закройте текущую клетку");
+				if (!Number.isSafeInteger(action.amount) || action.amount <= 0) throw new Error("Укажите ставку команды");
+				if (team.balance < action.amount) throw new Error("На балансе команды недостаточно КР для ставки");
+				team.balance -= action.amount;
 				state.music.opened.push(cell.n);
 				state.music.active = cell.n;
 				state.music.reveal = false;
-				state.log.unshift(`Музыкальная биржа: открыта клетка ${cell.n}`);
+				state.music.playing = false;
+				state.music.bet = { teamId: team.id, teamName: team.name, teamColor: team.color, amount: action.amount };
+				state.log.unshift(`Музыкальная биржа: ${team.name} поставила ${action.amount} КР на клетку ${cell.n}`);
+				break;
+			}
+			case "music-judge": {
+				const bet = state.music.bet;
+				const cell = state.music.active !== null
+					? MUSIC_CELLS.find((item) => item.n === state.music.active)
+					: undefined;
+				if (!bet || !cell) throw new Error("Нет активной ставки");
+				const team = state.teams.find((item) => item.id === bet.teamId);
+				if (action.correct) {
+					const payout = Math.round(bet.amount * 1.5);
+					const bonus = cell.kind === "bonus" ? (cell.amount ?? 0) : 0;
+					if (team) team.balance += payout + bonus;
+					state.log.unshift(`Музыкальная биржа: верно! ${bet.teamName} получает ${payout} КР${bonus ? ` + бонус ${bonus} КР` : ""}`);
+				} else {
+					state.log.unshift(`Музыкальная биржа: неверно — ставка ${bet.amount} КР сгорела (${bet.teamName})`);
+				}
+				state.music.active = null;
+				state.music.reveal = false;
+				state.music.playing = false;
+				state.music.bet = null;
 				break;
 			}
 			case "music-reveal": {
 				if (state.music.active === null) throw new Error("Сначала откройте клетку");
+				const cell = MUSIC_CELLS.find((item) => item.n === state.music.active);
 				state.music.reveal = true;
+				if (cell?.kind === "song") state.music.playing = true;
 				break;
 			}
 			case "music-close":
 				state.music.active = null;
 				state.music.reveal = false;
+				state.music.playing = false;
+				state.music.bet = null;
+				break;
+			case "race-move": {
+				if (state.activeTask !== "last-step") throw new Error("Гонка доступна в испытании «Последний шаг»");
+				const team = state.teams.find((item) => item.id === action.teamId);
+				if (!team) throw new Error("Команда не найдена");
+				if (action.delta !== 1 && action.delta !== -1) throw new Error("Фишка ходит на одну клетку");
+				const current = state.race[team.id] ?? 0;
+				const next = Math.min(RACE_FINISH, Math.max(0, current + action.delta));
+				if (next === current) throw new Error(next === RACE_FINISH ? "Фишка уже на финише" : "Фишка на старте");
+				state.race[team.id] = next;
+				if (next === RACE_FINISH) state.log.unshift(`Гонка: ${team.name} на финише!`);
+				break;
+			}
+			case "sprint-toggle":
+				if (state.activeTask !== "letters") throw new Error("Спринт доступен в испытании «Битва букв»");
+				state.sprint = state.sprint.running
+					? { running: false, startedAt: null }
+					: { running: true, startedAt: Date.now() };
 				break;
 		}
 		state.log = state.log.slice(0, 100);
@@ -870,6 +1077,7 @@ function isAction(value: unknown): value is Action {
 		case "roulette-apply":
 		case "music-reveal":
 		case "music-close":
+		case "sprint-toggle":
 			return true;
 		case "select-task":
 			return "taskId" in value && typeof value.taskId === "string";
@@ -903,7 +1111,20 @@ function isAction(value: unknown): value is Action {
 				&& typeof value.cell === "number"
 				&& Number.isInteger(value.cell)
 				&& value.cell >= 1
-				&& value.cell <= 25;
+				&& value.cell <= 25
+				&& "teamId" in value
+				&& typeof value.teamId === "string"
+				&& "amount" in value
+				&& typeof value.amount === "number"
+				&& Number.isSafeInteger(value.amount);
+		case "music-judge":
+			return "correct" in value && typeof value.correct === "boolean";
+		case "race-move":
+			return "teamId" in value
+				&& typeof value.teamId === "string"
+				&& "delta" in value
+				&& typeof value.delta === "number"
+				&& (value.delta === 1 || value.delta === -1);
 		default:
 			return false;
 	}

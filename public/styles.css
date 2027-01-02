@@ -350,3 +350,72 @@ h1 em { color: var(--ice); font-style: normal; text-shadow: 0 0 26px rgba(159, 2
   .music-cell { font-size: 20px; }
   .music-frame { max-height: 34vh; }
 }
+
+/* ── Экран без ряда команд (испытание 8) ── */
+.screen-layout-full { grid-template-rows: minmax(0, 1fr); }
+.screen-layout-full .screen-panels { min-height: 0; }
+
+/* ── Магазин: крупный заголовок, остатки, перерыв на весь экран ── */
+.shop-title { margin: 0; font-size: clamp(26px, 2.4vw, 38px); letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
+.shop-sub { margin: 10px 0 0; max-width: 70ch; color: var(--muted); font-size: clamp(13px, 1.15vw, 17px); line-height: 1.5; }
+.shop-item { position: relative; }
+.shop-item b { white-space: nowrap; }
+.shop-left { color: var(--muted); font: 10px var(--mono); font-style: normal; letter-spacing: .06em; }
+.shop-soldout { opacity: .4; }
+.panels-break { grid-template-columns: minmax(0, 1fr); }
+.shop-panel-break .shop-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+.shop-panel-break .shop-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: clamp(12px, 1.8vh, 20px) clamp(14px, 1.4vw, 22px); }
+.shop-panel-break .shop-item span { font-size: clamp(16px, 1.5vw, 22px); }
+.shop-panel-break .shop-item small { font-size: clamp(12px, 1.05vw, 15px); }
+
+/* ── Ставка на музыкальной бирже ── */
+.music-bet { display: inline-flex; align-items: center; gap: 10px; padding: clamp(8px, 1.2vh, 14px) clamp(16px, 1.6vw, 26px); border: 1px solid color-mix(in srgb, var(--team) 60%, transparent); border-radius: 30px; background: color-mix(in srgb, var(--team) 14%, transparent); color: var(--text); font: 700 clamp(15px, 1.4vw, 22px) var(--mono); }
+.music-bet .team-dot { background: var(--team); box-shadow: 0 0 8px var(--team); }
+.judge-actions { margin-top: 6px; }
+.judge-correct { border-color: rgba(127, 227, 177, .5) !important; color: #7fe3b1 !important; }
+.judge-wrong { border-color: rgba(240, 145, 126, .5) !important; color: #f0917e !important; }
+
+/* ── Гонка «Последний шаг» ── */
+.race-board { display: grid; gap: clamp(10px, 1.8vh, 18px); align-content: center; height: 100%; }
+.race-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.race-board:not(.race-board-host) .race-row { grid-template-columns: minmax(0, 1fr); }
+.race-track { display: grid; grid-template-columns: repeat(7, 1fr); gap: clamp(6px, .8vw, 12px); }
+.race-cell { position: relative; display: grid; place-items: center; min-height: clamp(34px, 7vh, 64px); border: 1px solid var(--line); border-radius: clamp(8px, .8vw, 14px); background: rgba(20, 34, 58, .55); font-size: clamp(16px, 1.6vw, 24px); }
+.race-passed { background: color-mix(in srgb, var(--team) 22%, rgba(20, 34, 58, .55)); border-color: color-mix(in srgb, var(--team) 45%, transparent); }
+.race-finish { background: rgba(242, 200, 121, .1); border-color: rgba(242, 200, 121, .4); }
+.race-chip { width: 55%; aspect-ratio: 1; border-radius: 50%; background: linear-gradient(150deg, color-mix(in srgb, var(--team) 80%, #fff 20%), var(--team)); box-shadow: 0 0 16px color-mix(in srgb, var(--team) 60%, transparent); }
+.race-controls { display: flex; gap: 6px; }
+.race-controls button { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-solid); color: var(--text); font: 700 18px var(--mono); touch-action: manipulation; }
+.race-controls button:disabled { opacity: .3; }
+.race-board-host .race-cell { min-height: 30px; font-size: 13px; border-radius: 8px; }
+.race-control { margin-top: 19px; }
+.race-control .race-board { margin-top: 10px; }
+
+/* ── Испытание 8 «Битва букв» ── */
+.letters-stage { display: grid; gap: clamp(14px, 2.4vh, 26px); align-content: center; justify-items: center; height: 100%; text-align: center; }
+.letter-big { font-size: clamp(120px, 22vh, 240px); font-weight: 800; line-height: 1; color: var(--team); text-shadow: 0 0 60px color-mix(in srgb, var(--team) 55%, transparent); }
+.letter-forbidden { padding: clamp(10px, 1.6vh, 16px) clamp(18px, 2vw, 30px); border: 1px solid rgba(240, 145, 126, .45); border-radius: 14px; background: rgba(240, 145, 126, .08); color: #f0917e; font-size: clamp(18px, 1.8vw, 28px); font-weight: 700; }
+.sprint-timer { font: 800 clamp(60px, 12vh, 120px) var(--mono); color: var(--ice); text-shadow: 0 0 40px rgba(159, 216, 255, .5); font-variant-numeric: tabular-nums; }
+.sprint-timer.sprint-done { color: #f0917e; text-shadow: 0 0 40px rgba(240, 145, 126, .5); }
+.letter-examples { max-width: 80ch; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.letter-examples b { color: var(--gold); }
+.letters-control { display: grid; gap: 10px; margin-top: 19px; }
+.word-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.word-grid button { min-height: 42px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-solid); color: var(--gold); font: 700 16px var(--mono); touch-action: manipulation; }
+.word-grid button:active { border-color: rgba(242, 200, 121, .6); background: rgba(242, 200, 121, .12); }
+
+/* ── Финал: итоги и салют ── */
+.finale { position: relative; display: grid; gap: clamp(16px, 3vh, 30px); align-content: center; justify-items: center; height: 100%; overflow: hidden; }
+.fireworks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.finale-title { position: relative; margin: 0; font-size: clamp(38px, 4vw, 64px); letter-spacing: -.04em; text-shadow: 0 0 40px rgba(242, 200, 121, .35); }
+.finale-list { position: relative; display: grid; gap: clamp(10px, 1.8vh, 18px); width: min(720px, 90%); }
+.finale-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: clamp(12px, 1.4vw, 20px); padding: clamp(12px, 2vh, 22px) clamp(18px, 2vw, 30px); border: 1px solid color-mix(in srgb, var(--team) 50%, transparent); border-radius: 16px; background: color-mix(in srgb, var(--team) 12%, rgba(8, 14, 26, .7)); }
+.finale-place { display: grid; place-items: center; width: clamp(36px, 4vw, 52px); height: clamp(36px, 4vw, 52px); border-radius: 50%; background: color-mix(in srgb, var(--team) 25%, transparent); color: var(--text); font: 800 clamp(18px, 2vw, 28px) var(--mono); }
+.finale-dot { width: clamp(18px, 2vw, 28px); height: clamp(18px, 2vw, 28px); border-radius: 50%; background: var(--team); box-shadow: 0 0 16px var(--team); }
+.finale-row b { font: 700 clamp(20px, 2.2vw, 34px) var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.finale-place-1 { border-width: 2px; box-shadow: 0 0 40px color-mix(in srgb, var(--team) 35%, transparent); }
+
+@media (max-width: 850px) {
+  .shop-panel-break .shop-list { grid-template-columns: 1fr; }
+  .letter-big { font-size: 110px; }
+}

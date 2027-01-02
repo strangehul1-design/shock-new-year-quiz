@@ -84,9 +84,12 @@ function musicActiveMarkup(cell, board, host) {
     : cell.kind === "movie"
       ? "Назовите фильм по кадру"
       : "Денежный бонус";
+  const bet = board.bet
+    ? `<div class="music-bet" style="--team:${board.bet.teamColor}"><span class="team-dot"></span>Ставка ${money(board.bet.amount)}</div>`
+    : "";
   let body = "";
   if (cell.kind === "song") {
-    body = `${host ? "" : `<div class="music-playing">♪ фрагмент играет</div>`}
+    body = `${!host && board.playing ? `<div class="music-playing">♪ фрагмент играет</div>` : ""}
       <div class="music-riddles">${(cell.riddles || []).map((riddle) => `<span>${escapeHtml(riddle)}</span>`).join("<i>+</i>")}</div>`;
   } else if (cell.kind === "movie") {
     body = `<img class="music-frame" src="${cell.image}" alt="Кадр из новогоднего фильма">`;
@@ -98,13 +101,14 @@ function musicActiveMarkup(cell, board, host) {
     : "";
   return `<div class="music-active">
     <span class="eyebrow">КЛЕТКА ${cell.n} · ${escapeHtml(label)}</span>
+    ${bet}
     ${body}
     ${answer}
   </div>`;
 }
 
 function musicBoardMarkup(host) {
-  const board = state.music || { opened: [], active: null, reveal: false };
+  const board = state.music || { opened: [], active: null, reveal: false, playing: false, bet: null };
   if (board.active !== null) {
     const cell = musicCellFor(board.active);
     if (cell) return musicActiveMarkup(cell, board, host);
@@ -114,10 +118,61 @@ function musicBoardMarkup(host) {
     const icon = !opened ? cell.n : cell.kind === "song" ? "♪" : cell.kind === "movie" ? "★" : "+";
     const tag = host ? "button" : "div";
     const attrs = host
-      ? `data-action="music-open" data-cell="${cell.n}" ${opened ? "disabled" : ""}`
+      ? `data-action="music-open" data-cell="${cell.n}" data-team="${selectedTeam}" data-amount="${customAmount}" ${opened ? "disabled" : ""}`
       : "";
     return `<${tag} class="music-cell ${opened ? `cell-opened cell-${cell.kind}` : ""}" ${attrs}><span>${icon}</span></${tag}>`;
   }).join("")}</div>`;
+}
+
+function raceMarkup(host) {
+  const race = state.race || {};
+  return `<div class="race-board ${host ? "race-board-host" : ""}">${state.teams.map((team) => {
+    const pos = race[team.id] ?? 0;
+    const cells = Array.from({ length: 7 }, (_, i) => `<div class="race-cell ${i <= pos ? "race-passed" : ""} ${i === 6 ? "race-finish" : ""}">
+      ${i === pos ? `<span class="race-chip"></span>` : ""}${i === 6 ? "🏁" : ""}
+    </div>`).join("");
+    return `<div class="race-row" style="--team:${team.color}">
+      <div class="race-track">${cells}</div>
+      ${host ? `<div class="race-controls">
+        <button data-action="race-move" data-team="${team.id}" data-delta="-1" ${pos <= 0 ? "disabled" : ""}>−</button>
+        <button data-action="race-move" data-team="${team.id}" data-delta="1" ${pos >= 6 ? "disabled" : ""}>+</button>
+      </div>` : ""}
+    </div>`;
+  }).join("")}</div>`;
+}
+
+const SPRINT_SECONDS = 10;
+const LETTER_REWARD = 35000;
+
+function sprintLeft() {
+  const sprint = state?.sprint;
+  if (!sprint?.running || !sprint.startedAt) return null;
+  return Math.max(0, SPRINT_SECONDS - Math.floor((Date.now() - sprint.startedAt) / 1000));
+}
+
+function lettersMarkup(slide, host) {
+  const l = slide.letter;
+  const team = state.teams.find((item) => item.id === l.teamId);
+  const left = sprintLeft();
+  return `<div class="letters-stage" style="--team:${team?.color || "#9fd8ff"}">
+    <div class="letter-big">${escapeHtml(l.letter)}</div>
+    <div class="letter-forbidden">🚫 Нельзя: ${l.forbidden.map(escapeHtml).join(" · ")}</div>
+    ${left !== null ? `<div class="sprint-timer ${left === 0 ? "sprint-done" : ""}" id="sprint-timer">${left === 0 ? "СТОП" : left}</div>` : ""}
+    ${host ? `<div class="letter-examples"><b>Примеры (только ведущему):</b> ${l.examples.map(escapeHtml).join(" · ")}</div>` : ""}
+  </div>`;
+}
+
+function finaleMarkup() {
+  const standings = [...state.teams].sort((a, b) => b.balance - a.balance);
+  return `<div class="finale">
+    <canvas class="fireworks" id="fireworks"></canvas>
+    <h2 class="finale-title">Итоги вечера</h2>
+    <div class="finale-list">${standings.map((team, index) => `<div class="finale-row finale-place-${index + 1}" style="--team:${team.color}">
+      <span class="finale-place">${index + 1}</span>
+      <span class="finale-dot"></span>
+      <b>${money(team.balance)}</b>
+    </div>`).join("")}</div>
+  </div>`;
 }
 
 function taskLabel(task) {
@@ -198,9 +253,13 @@ function syncAudio() {
   const slide = activeSlide();
   const board = state.music;
   let src = null;
-  if (task.id === "music" && slide.board && board && board.active !== null) {
+  let clip = null;
+  if (task.id === "music" && slide.board && board && board.active !== null && board.playing) {
     const cell = musicCellFor(board.active);
-    if (cell?.kind === "song" && cell.audio) src = cell.audio;
+    if (cell?.kind === "song" && cell.audio) {
+      src = cell.audio;
+      clip = cell;
+    }
   }
   if (src === audioSrc) return;
   stopAudio();
@@ -212,9 +271,15 @@ function syncAudio() {
     return;
   }
   audio = new Audio(src);
-  audio.loop = true;
   audioSrc = src;
-  audio.play()
+  const current = audio;
+  current.addEventListener("loadedmetadata", () => {
+    current.currentTime = clip?.audioStart || 0;
+  });
+  current.addEventListener("timeupdate", () => {
+    if (clip?.audioEnd && current.currentTime >= clip.audioEnd) current.pause();
+  });
+  current.play()
     .then(() => {
       if (soundBlocked) {
         soundBlocked = false;
@@ -290,36 +355,48 @@ function rouletteBanner() {
   </div>`;
 }
 
+function shopItemMarkup(item) {
+  const soldOut = item.left !== null && item.left !== undefined && item.left <= 0;
+  return `<div class="shop-item ${soldOut ? "shop-soldout" : ""}">
+    <span>${escapeHtml(item.name)}<small>${escapeHtml(item.description)}</small></span>
+    <b>${money(item.price)}</b>
+    ${item.left !== null && item.left !== undefined ? `<i class="shop-left">${item.left > 0 ? `осталось: ${item.left}` : "распродано"}</i>` : ""}
+  </div>`;
+}
+
 function renderScreen() {
   const task = activeTask();
   const slide = activeSlide();
   const leaders = leaderIds();
   const items = slideShopItems();
-  const shop = items.length
-    ? items.map((item) => `<div class="shop-item">
-        <span>${escapeHtml(item.name)}<small>${escapeHtml(item.description)}</small></span>
-        <b>${money(item.price)}</b>
-      </div>`).join("")
-    : "";
-  const taskContent = task.id === "music" && slide.board
-    ? musicBoardMarkup(false)
-    : taskMarkup(task);
+  const isBreak = task.id === "break";
+  const isFinale = task.id === "finale";
+  let taskContent;
+  if (task.id === "music" && slide.board) taskContent = musicBoardMarkup(false);
+  else if (task.id === "last-step" && slide.race) taskContent = raceMarkup(false);
+  else if (task.id === "letters" && slide.letter) taskContent = lettersMarkup(slide, false);
+  else if (isFinale) taskContent = finaleMarkup();
+  else taskContent = taskMarkup(task);
   const soundOverlay = soundBlocked
     ? `<button class="sound-overlay" data-action="sound-enable">🔊 Нажмите, чтобы включить звук</button>`
     : "";
+  const shopPanel = items.length
+    ? `<aside class="shop-panel ${isBreak ? "shop-panel-break" : ""}">
+        <div class="shop-head"><h2 class="shop-title">МАГАЗИН</h2>${isBreak && slide.description ? `<p class="shop-sub">${escapeHtml(slide.description)}</p>` : ""}</div>
+        <div class="shop-list">${items.map(shopItemMarkup).join("")}</div>
+      </aside>`
+    : "";
+  const taskCardHtml = isBreak && items.length ? "" : `<div class="task-card">${taskContent}</div>`;
   app.innerHTML = `${header()}
-    <main class="screen-layout">
-      <section class="teams-row">
+    <main class="screen-layout ${task.id === "letters" ? "screen-layout-full" : ""}">
+      ${task.id !== "letters" ? `<section class="teams-row">
         ${state.teams.map((team) => `<article class="team-tile ${leaders.includes(team.id) ? "team-leader" : ""}" style="--team:${team.color}">
           <strong class="tile-balance">${money(team.balance)}</strong>
         </article>`).join("")}
-      </section>
-      <section class="screen-panels ${items.length ? "" : "panels-single"}">
-        <div class="task-card">${taskContent}</div>
-        ${items.length ? `<aside class="shop-panel">
-          <div class="shop-head"><span class="eyebrow">МАГАЗИН</span><h2>Подсказки за КР</h2></div>
-          <div class="shop-list">${shop}</div>
-        </aside>` : ""}
+      </section>` : ""}
+      <section class="screen-panels ${items.length ? (isBreak ? "panels-break" : "") : "panels-single"}">
+        ${taskCardHtml}
+        ${shopPanel}
       </section>
       ${rouletteBanner()}
       ${soundOverlay}
@@ -346,10 +423,6 @@ function hostTeamControls(task) {
     <div class="amount-row">
       <button class="button button-outline" data-action="custom-balance" data-sign="1">Начислить</button>
       <button class="button button-quiet" data-action="custom-balance" data-sign="-1">Списать</button></div>
-    ${task.id === "code" ? `<div class="quick-actions award-actions">
-      <span class="field-label">Награды испытания 2</span>
-      ${[100000, 75000, 50000, -50000].map((amount, index) => `<button data-action="award" data-team="${selected.id}" data-amount="${amount}">${index === 3 ? "−" : "+"}${money(Math.abs(amount))} · ${index === 3 ? "4-е" : `${index + 1}-е`}</button>`).join("")}
-    </div>` : ""}
   </section>`;
 }
 
@@ -357,7 +430,7 @@ function hostStore() {
   const selected = state.teams.find((team) => team.id === selectedTeam) || state.teams[0];
   const items = slideShopItems();
   return `<section class="control-card">
-    <div class="section-title"><div><span class="eyebrow">МАГАЗИН</span><h2>Подсказки и покупки</h2></div></div>
+    <div class="section-title"><div><span class="eyebrow">ПОКУПКИ ЗА КР</span><h2>Магазин</h2></div></div>
     <p class="muted">Списание с команды: <b>${escapeHtml((state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name)}</b></p>
     <div class="store-list">${items.map((item) => `<button class="store-item" data-action="buy" data-team="${selectedTeam}" data-item="${item.id}" ${selected.balance < item.price ? "disabled" : ""}>
       <span><b>${escapeHtml(item.name)}</b><small>${escapeHtml(item.description)}</small></span><strong>${money(item.price)}</strong>
@@ -368,12 +441,24 @@ function hostStore() {
 function hostTaskControl(task) {
   let extra = "";
   if (task.id === "boxes") {
-    extra = `<div class="box-control"><span class="field-label">Открыть коробку для выбранной команды</span>
-      <div class="box-buttons">${[1, 2, 3, 4].map((box) => `<button class="box-button ${state.openedBoxes.includes(box) ? "box-open" : ""}" data-action="open-box" data-team="${selectedTeam}" data-box="${box}" ${state.openedBoxes.includes(box) ? "disabled" : ""}>
-        <span>0${box}</span>${state.openedBoxes.includes(box) ? escapeHtml(state.boxOutcomes[box]) : "Открыть"}
-      </button>`).join("")}</div></div>`;
+    const selectedName = (state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name;
+    extra = `<div class="box-control"><span class="field-label">Выдать подарок выбранной команде · сейчас: ${escapeHtml(selectedName)}</span>
+      <div class="box-buttons">${[1, 2, 3, 4].map((box) => {
+        const given = state.openedBoxes.includes(box);
+        const label = state.boxOptions?.[box] || `Подарок 0${box}`;
+        return `<button class="box-button ${given ? "box-open" : ""}" data-action="open-box" data-team="${selectedTeam}" data-box="${box}" ${given ? "disabled" : ""}>
+        <span>0${box}</span>${given ? escapeHtml(state.boxOutcomes[box] || "Выдан") : escapeHtml(label)}
+      </button>`;
+      }).join("")}</div></div>`;
+  } else if (task.id === "code") {
+    extra = `<div class="special-award"><span class="field-label">Место испытания 2 · начислить выбранной команде</span>
+      <div class="quick-actions award-actions">${[100000, 75000, 50000, -50000].map((amount, index) => `<button data-action="award" data-team="${selectedTeam}" data-amount="${amount}">${index === 3 ? "−" : "+"}${money(Math.abs(amount))} · ${index === 3 ? "4-е" : `${index + 1}-е`}</button>`).join("")}
+      </div></div>`;
   } else if (task.id === "last-step") {
-    extra = `<div class="special-award"><span class="field-label">Победитель испытания 3</span>
+    extra = `<div class="race-control"><span class="field-label">Гонка · 6 ходов до финиша</span>
+      ${raceMarkup(true)}
+    </div>
+    <div class="special-award"><span class="field-label">Победитель испытания 3</span>
       <button class="button button-gold" data-action="award" data-team="${selectedTeam}" data-amount="105000">Начислить +105 000 КР команде ${escapeHtml((state.teams.find((team) => team.id === selectedTeam) || state.teams[0]).name)}</button>
     </div>`;
   } else if (task.id === "auction") {
@@ -382,20 +467,35 @@ function hostTaskControl(task) {
     extra = `<div class="special-award"><span class="field-label">Награда за открытый конверт (ставку спишите корректировкой баланса)</span>
       <div class="quick-actions">${[[50000, "Лёгкий"], [150000, "Средний"], [250000, "Сложный"]].map(([amount, label]) => `<button data-action="award" data-team="${selectedTeam}" data-amount="${amount}">+${money(amount)} · ${label}</button>`).join("")}</div></div>`;
   } else if (task.id === "music") {
-    const board = state.music || { opened: [], active: null, reveal: false };
+    const board = state.music || { opened: [], active: null, reveal: false, playing: false, bet: null };
     const cell = board.active !== null ? musicCellFor(board.active) : null;
+    const bet = board.bet;
     extra = `<div class="music-control"><span class="field-label">Игровое поле · открыто ${board.opened.length} из 25 клеток</span>
       ${cell ? `<div class="music-active-info">
         <b>Клетка ${cell.n}</b> · ${cell.kind === "song" ? "песня" : cell.kind === "movie" ? "кадр из фильма" : `бонус +${money(cell.amount)}`}
+        ${bet ? `<div class="music-bet" style="--team:${bet.teamColor}"><span class="team-dot"></span>Ставка ${money(bet.amount)} от ${escapeHtml(bet.teamName)}</div>` : ""}
         ${cell.answer ? `<p class="host-note"><b>Ответ:</b> ${escapeHtml(cell.answer)}</p>` : ""}
-        ${cell.kind === "song" ? `<p class="muted">Фрагмент играет на экране проектора.</p>` : ""}
+        ${cell.kind === "song" && !board.reveal ? `<p class="muted">Песня заиграет на экране после «Показать ответ» (с тайминга из презентации).</p>` : ""}
         <div class="quick-actions">
-          ${cell.answer && !board.reveal ? `<button data-action="music-reveal">Показать ответ на экране</button>` : ""}
-          ${cell.kind === "bonus" ? `<span class="muted">Начислите бонус выбранной команде кнопкой «Начислить».</span>` : ""}
-          <button data-action="music-close">Закрыть клетку</button>
+          ${cell.answer && !board.reveal ? `<button data-action="music-reveal">Показать ответ${cell.kind === "song" ? " и включить песню" : ""}</button>` : ""}
         </div>
-      </div>` : musicBoardMarkup(true)}
+        <div class="quick-actions judge-actions">
+          <button class="judge-correct" data-action="music-judge" data-correct="1">Верно ✓ +${money(Math.round((bet?.amount || 0) * 1.5))}${cell.kind === "bonus" ? ` и бонус` : ""}</button>
+          <button class="judge-wrong" data-action="music-judge" data-correct="0">Неверно ✗</button>
+          <button data-action="music-close">Закрыть без оценки</button>
+        </div>
+      </div>` : `<p class="muted">Выберите команду и наберите ставку на кейпаде (сейчас ${money(customAmount)}), затем нажмите клетку — ставка сгорает сразу, верный ответ приносит ×1,5.</p>${musicBoardMarkup(true)}`}
     </div>`;
+  } else if (task.id === "letters") {
+    const slide = activeSlide();
+    if (slide.letter) {
+      const team = state.teams.find((item) => item.id === slide.letter.teamId);
+      extra = `<div class="letters-control">
+        <button class="button button-gold" data-action="sprint-toggle">${state.sprint?.running ? "Сбросить таймер" : `Старт 10 секунд для ${escapeHtml(team?.name || "")}`}</button>
+        <span class="field-label">Сколько слов засчитано ${escapeHtml(team?.name || "")} · +${money(LETTER_REWARD)} за слово</span>
+        <div class="word-grid">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((n) => `<button data-action="letters-award" data-words="${n}">${n}</button>`).join("")}</div>
+      </div>`;
+    }
   } else if (task.id === "bag") {
     const r = state.roulette;
     const pending = r && !r.appliedAt;
@@ -419,7 +519,7 @@ function hostTaskControl(task) {
     </div>`;
   return `<section class="control-card">
     <div class="section-title"><div><span class="eyebrow">ТЕКУЩЕЕ ИСПЫТАНИЕ</span><h2>Управление заданием</h2></div>
-      <span class="pill">${task.number ? `0${task.number} / 07` : "ПЕРЕРЫВ"}</span></div>
+      <span class="pill">${task.number ? `0${task.number} / 09` : "ПЕРЕРЫВ"}</span></div>
     <div class="task-select">${state.tasks.map((item) => `<button class="task-option ${item.id === task.id ? "task-option-active" : ""}" data-action="select-task" data-task="${item.id}">
       <span>${item.number ? `0${item.number}` : "❄"}</span><b>${escapeHtml(item.title)}</b>
     </button>`).join("")}</div>
@@ -434,7 +534,7 @@ function renderHost() {
   const task = activeTask();
   app.innerHTML = `${header()}
     <main class="host-layout">
-      <section class="host-welcome"><div><span class="eyebrow">ПУЛЬТ ВЕДУЩЕГО · 7 ИСПЫТАНИЙ</span><h1>Всё под<br><em>контролем.</em></h1></div>
+      <section class="host-welcome"><div><span class="eyebrow">ПУЛЬТ ВЕДУЩЕГО · 9 ИСПЫТАНИЙ</span><h1>Всё под<br><em>контролем.</em></h1></div>
         <div class="host-counter"><span class="eyebrow">ОСТАЛОСЬ ВЕЧЕРА</span><strong id="host-timer">${timeText(timerRemaining())}</strong>
           <div class="timer-actions">
             <button class="button button-gold" data-action="timer-toggle">${state.timer.running ? "Пауза" : "Старт таймера"}</button>
@@ -486,6 +586,7 @@ function render() {
   if (!state) return;
   view === "host" ? renderHost() : renderScreen();
   syncAudio();
+  syncFireworks();
 }
 
 app.addEventListener("click", async (event) => {
@@ -521,6 +622,13 @@ app.addEventListener("click", async (event) => {
     if (amount) await post({ type: "balance", teamId: selectedTeam, amount });
     return;
   }
+  if (action === "letters-award") {
+    const slide = activeSlide();
+    if (slide.letter) {
+      await post({ type: "award", teamId: slide.letter.teamId, amount: Number(button.dataset.words) * LETTER_REWARD });
+    }
+    return;
+  }
   if (action === "game-reset" && !window.confirm("Сбросить всю игру к началу: балансы, таймер, задания и покупки?")) return;
   const payload = { type: action };
   if (button.dataset.team) payload.teamId = button.dataset.team;
@@ -529,6 +637,7 @@ app.addEventListener("click", async (event) => {
   if (button.dataset.task) payload.taskId = button.dataset.task;
   if (button.dataset.box) payload.box = Number(button.dataset.box);
   if (button.dataset.cell) payload.cell = Number(button.dataset.cell);
+  if (button.dataset.correct !== undefined) payload.correct = button.dataset.correct === "1";
   if (button.dataset.delta) payload.delta = Number(button.dataset.delta);
   await post(payload);
 });
@@ -598,9 +707,92 @@ function connectEvents() {
   ws.onerror = () => { connected = false; render(); };
 }
 
+let fireworksRAF = null;
+let fireworksCanvas = null;
+
+function stopFireworks() {
+  if (fireworksRAF) cancelAnimationFrame(fireworksRAF);
+  fireworksRAF = null;
+  fireworksCanvas = null;
+}
+
+function startFireworks() {
+  const canvas = document.querySelector("#fireworks");
+  if (!canvas) return;
+  if (fireworksRAF && fireworksCanvas === canvas) return;
+  stopFireworks();
+  fireworksCanvas = canvas;
+  const ctx = canvas.getContext("2d");
+  const colors = ["#e5b95e", "#83c7a6", "#93aee8", "#e38a78", "#9fd8ff", "#f2c879"];
+  const particles = [];
+  let lastLaunch = 0;
+  const resize = () => {
+    canvas.width = canvas.clientWidth * devicePixelRatio;
+    canvas.height = canvas.clientHeight * devicePixelRatio;
+  };
+  resize();
+  const launch = (now) => {
+    const x = (0.15 + Math.random() * 0.7) * canvas.width;
+    const y = (0.15 + Math.random() * 0.35) * canvas.height;
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    for (let i = 0; i < 70; i += 1) {
+      const angle = (Math.PI * 2 * i) / 70 + Math.random() * 0.1;
+      const speed = (2 + Math.random() * 4) * devicePixelRatio;
+      particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1, color });
+    }
+    lastLaunch = now;
+  };
+  const frame = (now) => {
+    if (!document.body.contains(canvas)) {
+      fireworksRAF = null;
+      fireworksCanvas = null;
+      return;
+    }
+    if (canvas.width !== canvas.clientWidth * devicePixelRatio) resize();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (now - lastLaunch > 650) launch(now);
+    for (let i = particles.length - 1; i >= 0; i -= 1) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.045 * devicePixelRatio;
+      p.vx *= 0.985;
+      p.life -= 0.012;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.4 * devicePixelRatio, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    fireworksRAF = requestAnimationFrame(frame);
+  };
+  fireworksRAF = requestAnimationFrame(frame);
+}
+
+function syncFireworks() {
+  if (view !== "screen" || !state) {
+    stopFireworks();
+    return;
+  }
+  const task = activeTask();
+  if (task.id === "finale") startFireworks();
+  else stopFireworks();
+}
+
 setInterval(() => {
   const timer = document.querySelector(view === "host" ? "#host-timer" : "#screen-timer");
   if (timer && state) timer.textContent = timeText(timerRemaining());
+  const sprintEl = document.querySelector("#sprint-timer");
+  if (sprintEl && state?.sprint?.running) {
+    const left = sprintLeft();
+    sprintEl.textContent = left === 0 ? "СТОП" : left;
+    sprintEl.classList.toggle("sprint-done", left === 0);
+  }
 }, 1000);
 
 async function boot() {
